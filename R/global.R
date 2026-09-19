@@ -132,11 +132,16 @@ load_ccc_data <- function(
   include_archived = FALSE
 ) {
 
-  # Use gmed's data loading function with raw format
+  # Use gmed's data loading function with raw format.
+  # per_form = TRUE: parallel per-instrument export (~4 s vs ~26 s for the
+  # single flat export; verified identical output against prod RDM). Falls
+  # back to the single export automatically if a per-instrument call fails.
+  # Requires gmed >= 45c650c.
   rdm_data <- gmed::load_rdm_complete(
     redcap_url = redcap_url,
     rdm_token = rdm_token,
-    raw_or_label = "raw"  # Required for numeric fields and checkboxes
+    raw_or_label = "raw",  # Required for numeric fields and checkboxes
+    per_form = TRUE
   )
 
   # Ensure every form has redcap_repeat_instrument — some REDCap/gmed versions
