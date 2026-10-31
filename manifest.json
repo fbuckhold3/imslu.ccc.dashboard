@@ -9,6 +9,11 @@
     "content_category": null,
     "has_parameters": false
   },
+  "environment": {
+    "r": {
+      "requires": "~=4.6.0"
+    }
+  },
   "packages": {
     "DT": {
       "Source": "CRAN",
@@ -1068,32 +1073,31 @@
       "description": {
         "Package": "gmed",
         "Title": "What the Package Does (One Line, Title Case)",
-        "Version": "0.0.1",
+        "Version": "0.0.2",
         "Authors@R": "\n    person(\"First\", \"Last\", , \"first.last@example.com\", role = c(\"aut\", \"cre\"))",
         "Description": "What the package does (one paragraph).",
         "License": "MIT + file LICENSE",
         "Encoding": "UTF-8",
         "Roxygen": "list(markdown = TRUE)",
-        "Suggests": "knitr, rmarkdown, testthat (>= 3.0.0)",
+        "Suggests": "knitr,\nrmarkdown,\ntestthat (>= 3.0.0)",
         "Config/testthat/edition": "3",
-        "Imports": "dplyr, httr, curl, readr, jsonlite, DT, reactable, htmltools,\nplotly, rlang, config, lubridate, tidyr, shinyjs, shiny, bslib,\ndata.table, tibble, purrr, roundsui",
-        "Remotes": "fbuckhold3/roundsui",
+        "Imports": "dplyr, httr, curl, readr, jsonlite, DT, reactable, htmltools,\nplotly, rlang, config, lubridate, tidyr, shinyjs, shiny, bslib,\ndata.table, tibble, purrr, roundsui, iteviz",
         "Config/roxygen2/version": "8.0.0",
+        "Author": "First Last [aut, cre]",
+        "Maintainer": "First Last <first.last@example.com>",
+        "Built": "R 4.6.0; ; 2026-10-31 17:07:01 UTC; unix",
         "RemoteType": "github",
+        "Remotes": "fbuckhold3/roundsui,\nfbuckhold3/im-ite-analyzer/r/iteviz",
         "RemoteHost": "api.github.com",
-        "RemoteRepo": "gmed",
         "RemoteUsername": "fbuckhold3",
+        "RemoteRepo": "gmed",
         "RemoteRef": "main",
-        "RemoteSha": "45c650c203d1a75f22406f5a92ee5d3d5c936fb3",
+        "RemoteSha": "b82727020422db50f31fa41f593cb83059fd20ab",
+        "GithubHost": "api.github.com",
         "GithubRepo": "gmed",
         "GithubUsername": "fbuckhold3",
         "GithubRef": "main",
-        "GithubSHA1": "45c650c203d1a75f22406f5a92ee5d3d5c936fb3",
-        "NeedsCompilation": "no",
-        "Packaged": "2026-08-15 00:59:09 UTC; home_base",
-        "Author": "First Last [aut, cre]",
-        "Maintainer": "First Last <first.last@example.com>",
-        "Built": "R 4.6.0; ; 2026-08-15 00:59:10 UTC; unix"
+        "GithubSHA1": "b82727020422db50f31fa41f593cb83059fd20ab"
       }
     },
     "gtable": {
@@ -1334,6 +1338,41 @@
         "Date/Publication": "2025-12-07 06:10:07 UTC",
         "Built": "R 4.6.0; aarch64-apple-darwin23; 2026-04-25 23:14:25 UTC; unix",
         "Archs": "isoband.so.dSYM"
+      }
+    },
+    "iteviz": {
+      "Source": "github",
+      "Repository": null,
+      "description": {
+        "Package": "iteviz",
+        "Title": "ABIM Pass Estimates from ITE Scores, and Their Display",
+        "Version": "0.1.0",
+        "Authors@R": "\n    person(\"Fred\", \"Buckhold\", email = \"fbuckhold3@users.noreply.github.com\", role = c(\"aut\", \"cre\"),\n           comment = c(ORCID = \"0000-0001-9049-3870\"))",
+        "Description": "R mirror of the im-ite-analyzer nomogram (ite_core/nomogram.py):\n    the estimated chance of passing the ABIM certification exam from IM-ITE\n    percent correct and PGY level, approximating the McDonald et al. (2020)\n    curves <doi:10.1097/ACM.0000000000003382>. Risk tiers, ~5% display labels,\n    trajectories and curves match the Python spec exactly (checked against a\n    shared parity fixture). Also provides htmltools/plotly display helpers:\n    tier badge, estimate card, per-year chips and the nomogram chart.",
+        "License": "Apache License (>= 2)",
+        "URL": "https://github.com/fbuckhold3/im-ite-analyzer",
+        "Encoding": "UTF-8",
+        "Depends": "R (>= 4.1)",
+        "Imports": "grDevices, htmltools, plotly, tibble, utils",
+        "Suggests": "jsonlite, roundsui, testthat (>= 3.0.0)",
+        "Config/testthat/edition": "3",
+        "Roxygen": "list(markdown = TRUE)",
+        "Config/roxygen2/version": "8.0.0",
+        "Author": "Fred Buckhold [aut, cre] (ORCID:\n    <https://orcid.org/0000-0001-9049-3870>)",
+        "Maintainer": "Fred Buckhold <fbuckhold3@users.noreply.github.com>",
+        "Built": "R 4.6.0; ; 2026-10-31 16:27:47 UTC; unix",
+        "RemoteType": "github",
+        "RemoteHost": "api.github.com",
+        "RemoteUsername": "fbuckhold3",
+        "RemoteRepo": "im-ite-analyzer",
+        "RemoteSubdir": "r/iteviz",
+        "RemoteRef": "main",
+        "RemoteSha": "8eb97af5ccd48ea08b5af16af99b956b8343f530",
+        "GithubHost": "api.github.com",
+        "GithubRepo": "im-ite-analyzer",
+        "GithubUsername": "fbuckhold3",
+        "GithubRef": "main",
+        "GithubSHA1": "8eb97af5ccd48ea08b5af16af99b956b8343f530"
       }
     },
     "jquerylib": {
@@ -2114,6 +2153,37 @@
         "Built": "R 4.6.0; ; 2026-04-25 15:49:34 UTC; unix"
       }
     },
+    "renv": {
+      "Source": "CRAN",
+      "Repository": "https://cloud.r-project.org",
+      "description": {
+        "Package": "renv",
+        "Type": "Package",
+        "Title": "Project Environments",
+        "Version": "1.2.3",
+        "Authors@R": "c(\n    person(\"Kevin\", \"Ushey\", role = c(\"aut\", \"cre\"), email = \"kevin@rstudio.com\",\n           comment = c(ORCID = \"0000-0003-2880-7407\")),\n    person(\"Hadley\", \"Wickham\", role = c(\"aut\"), email = \"hadley@rstudio.com\",\n           comment = c(ORCID = \"0000-0003-4757-117X\")),\n    person(\"Posit Software, PBC\", role = c(\"cph\", \"fnd\"))\n    )",
+        "Description": "A dependency management toolkit for R. Using 'renv', you can create\n    and manage project-local R libraries, save the state of these libraries to\n    a 'lockfile', and later restore your library as required. Together, these\n    tools can help make your projects more isolated, portable, and reproducible.",
+        "License": "MIT + file LICENSE",
+        "URL": "https://rstudio.github.io/renv/, https://github.com/rstudio/renv",
+        "BugReports": "https://github.com/rstudio/renv/issues",
+        "Imports": "utils",
+        "Suggests": "BiocManager, cli, compiler, covr, cpp11, curl, devtools,\ngenerics, gitcreds, jsonlite, jsonvalidate, knitr, miniUI,\nmodules, packrat, pak, R6, remotes, reticulate, rmarkdown,\nrstudioapi, shiny, testthat, uuid, waldo, yaml, webfakes",
+        "Encoding": "UTF-8",
+        "RoxygenNote": "7.3.3",
+        "VignetteBuilder": "knitr",
+        "Config/Needs/website": "tidyverse/tidytemplate",
+        "Config/testthat/edition": "3",
+        "Config/testthat/parallel": "true",
+        "Config/testthat/start-first": "bioconductor,python,install,restore,snapshot,retrieve,remotes",
+        "NeedsCompilation": "no",
+        "Packaged": "2026-05-16 18:11:48 UTC; kevin",
+        "Author": "Kevin Ushey [aut, cre] (ORCID: <https://orcid.org/0000-0003-2880-7407>),\n  Hadley Wickham [aut] (ORCID: <https://orcid.org/0000-0003-4757-117X>),\n  Posit Software, PBC [cph, fnd]",
+        "Maintainer": "Kevin Ushey <kevin@rstudio.com>",
+        "Repository": "CRAN",
+        "Date/Publication": "2026-05-16 21:50:15 UTC",
+        "Built": "R 4.6.0; ; 2026-05-17 02:15:01 UTC; unix"
+      }
+    },
     "rlang": {
       "Source": "CRAN",
       "Repository": "https://cloud.r-project.org",
@@ -2872,17 +2942,14 @@
     }
   },
   "files": {
-    ".impeccable/hook.cache.json": {
-      "checksum": "e11029b67f5ebf357e4f1fc13ebac553"
+    ".DS_Store": {
+      "checksum": "4a78cc7654457b5d1c9cc1356d1bf4cc"
+    },
+    ".gitignore": {
+      "checksum": "f77ea23b5b94e5a7021edf8c7d4004c9"
     },
     ".Renviron.example": {
       "checksum": "bdf3bf295c9a39e187561cab0e7e4277"
-    },
-    "acgme_milestone_checklist.html": {
-      "checksum": "2ec82ece48e2229e627cd88850c78c37"
-    },
-    "acgme_milestone_prep.R": {
-      "checksum": "05fde27f6905b65239dc7f644ef1bcf8"
     },
     "app.R": {
       "checksum": "6b48e3549fa8a5a51534e576bfdf11f5"
@@ -2891,7 +2958,7 @@
       "checksum": "09dcd98bb3e70dec263a7f11dc451a4a"
     },
     "R/global.R": {
-      "checksum": "35f15cca7ac8d5c189050bfbd426f879"
+      "checksum": "5281de7d2341a422e0b83d8e1ea7d49b"
     },
     "R/helpers.R": {
       "checksum": "66d952ec259cc3b08fb8303361c92728"
@@ -2900,7 +2967,7 @@
       "checksum": "69752b6293acf087bb6ff9c117497246"
     },
     "R/server.R": {
-      "checksum": "c7ce9641a82d153423560be7cf139860"
+      "checksum": "8ee3e103c36583abf2827f510a4bc820"
     },
     "R/ui.R": {
       "checksum": "72237a2a391e3426312370cd3339b3c3"
@@ -2910,6 +2977,12 @@
     },
     "README.md": {
       "checksum": "0fdf078475880632723442fb951bb07a"
+    },
+    "renv.lock": {
+      "checksum": "109723c9c87c4bc797ec874814a2d623"
+    },
+    "www/.DS_Store": {
+      "checksum": "0b40f29d2505082a87270c877719b8b8"
     },
     "www/custom.css": {
       "checksum": "475832e85746b3991fdf8e0d6f7ffc8a"

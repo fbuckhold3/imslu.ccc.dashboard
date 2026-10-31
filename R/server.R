@@ -4460,18 +4460,6 @@ create_server <- function(initial_data, server_state = NULL) {
       if (nchar(ac_val) > 0) paste0("?code=", ac_val) else ""
     )
 
-    # ── ABIM risk (nomogram: McDonald et al. 2020) ───────────────────────────
-    .ccc_pass_prob <- function(pct, pgy) {
-      params <- list(
-        `1` = list(b0 = -7.0641,  b1 = 0.1811),
-        `2` = list(b0 = -8.1445,  b1 = 0.1733),
-        `3` = list(b0 = -11.9491, b1 = 0.2173)
-      )
-      p <- params[[as.character(pgy)]]
-      if (is.null(p)) return(NA_real_)
-      round(100 / (1 + exp(-(p$b0 + p$b1 * pct))), 1)
-    }
-
     # ── Shared quick-links (always shown) ────────────────────────────────────
     quick_links_ui <- div(
       style = "display:flex; flex-direction:column; gap:8px; min-width:190px;",
@@ -4516,61 +4504,17 @@ create_server <- function(initial_data, server_state = NULL) {
         )
         valid <- pcts[!is.na(pcts) & pcts > 0]
         if (length(valid) > 0) {
+          # Headline = latest PGY year (iteviz tiers 50/90); chips show every year.
           last_pgy  <- names(valid)[length(valid)]
           last_pct  <- valid[[last_pgy]]
-          probs     <- sapply(names(valid), function(g) .ccc_pass_prob(valid[[g]], g))
-          best_prob <- max(probs, na.rm = TRUE)
-          risk_col  <- if (best_prob < 50) "#d32f2f" else if (best_prob < 75) "#e65100" else "#2e7d32"
-          risk_bg   <- if (best_prob < 50) "#fff5f5" else if (best_prob < 75) "#fffaf0" else "#f0fff4"
-          risk_lbl  <- if (best_prob < 50) "High Risk" else if (best_prob < 75) "Moderate Risk" else "Low Risk"
 
           div(
             style = "display:flex; align-items:stretch; gap:12px; flex-wrap:wrap;",
-            # ITE score card
             div(
-              style = paste0(
-                "background:#f8faff; border:1.5px solid #c3d9f0; border-radius:8px;",
-                "padding:10px 18px; min-width:140px; flex:1;"
-              ),
-              tags$div(
-                style = "font-size:0.72rem; font-weight:700; color:#4a6785;
-                         text-transform:uppercase; letter-spacing:0.07em; margin-bottom:3px;",
-                paste0("ITE Score \u00b7 PGY-", last_pgy)
-              ),
-              tags$div(
-                style = "font-size:1.5rem; font-weight:800; color:var(--roundsui-accent); line-height:1.1;",
-                paste0(round(last_pct, 1), "%")
-              ),
-              tags$div(
-                style = "font-size:0.75rem; color:#6c757d; margin-top:2px;",
-                "% correct on in-training exam"
-              )
-            ),
-            # Pass probability card
-            div(
-              style = paste0(
-                "background:", risk_bg, "; border:1.5px solid ", risk_col, "60;",
-                "border-radius:8px; padding:10px 18px; min-width:160px; flex:1;"
-              ),
-              tags$div(
-                style = "font-size:0.72rem; font-weight:700; color:#4a6785;
-                         text-transform:uppercase; letter-spacing:0.07em; margin-bottom:3px;",
-                "P(Pass ABIM)"
-              ),
-              tags$div(
-                tags$span(
-                  style = paste0("font-size:1.5rem; font-weight:800; color:", risk_col, "; line-height:1.1;"),
-                  paste0(round(best_prob, 1), "%")
-                )
-              ),
-              div(
-                style = paste0(
-                  "display:inline-block; margin-top:4px; padding:2px 8px; border-radius:20px;",
-                  "background:", risk_col, "; color:#fff;",
-                  "font-size:0.72rem; font-weight:700; letter-spacing:0.04em;"
-                ),
-                risk_lbl
-              )
+              style = "flex:2; min-width:280px;",
+              iteviz::ite_estimate_card(last_pct, as.integer(last_pgy), compact = TRUE, citation = FALSE),
+              iteviz::ite_year_chips(valid),
+              iteviz::ite_citation()
             ),
             # Quick links column
             quick_links_ui
