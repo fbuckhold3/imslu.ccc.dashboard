@@ -316,6 +316,90 @@ create_server <- function(initial_data, server_state = NULL) {
     data_dict       = reactive({ app_data()$data_dict })
   )
 
+  # ── Resident progress (snapshot, QI/PS, scholarship, assessment charts) ──
+  .ccc_resident_row <- reactive({
+    rid <- selected_resident_id(); req(rid)
+    app_data()$residents %>% filter(record_id == rid) %>% slice(1)
+  })
+  .ccc_seval_row <- reactive({
+    ri <- .ccc_resident_row()
+    tryCatch(get_form_data_for_period(app_data()$all_forms, "s_eval", ri$record_id, ri$current_period),
+             error = function(e) data.frame())
+  })
+
+  # Data snapshot saved with the resident's self-eval (duty hours, conference,
+  # evaluations received / submitted, peer reviews, ITE, MKSAP): the same
+  # numbers the coach saw.
+  reviewkit::mod_snapshot_panel_server(
+    "ccc_snapshot",
+    snapshot_r = reactive({
+      r <- .ccc_seval_row()
+      if (!is.data.frame(r) || nrow(r) == 0 || !"s_e_snapshot_json" %in% names(r)) return(NULL)
+      j <- as.character(r$s_e_snapshot_json[1])
+      if (is.na(j) || !nzchar(j)) return(NULL)
+      tryCatch(reviewkit::snapshot_from_json(j), error = function(e) NULL)
+    }),
+    live_r = reactive(NULL),
+    override_r = reactive({
+      r <- .ccc_seval_row()
+      if (!is.data.frame(r) || nrow(r) == 0 || !"s_e_gate_override" %in% names(r)) return(NULL)
+      if (!(as.character(r$s_e_gate_override[1]) %in% c("1", "Yes"))) return(NULL)
+      g <- function(f) if (f %in% names(r) && !is.na(r[[f]][1])) as.character(r[[f]][1]) else ""
+      list(reason = g("s_e_gate_override_reason"), by = g("s_e_gate_override_by"),
+           date = g("s_e_gate_override_date"))
+    }),
+    live_status_r = NULL
+  )
+
+  output$ccc_qi_ps <- renderUI({
+    ri <- .ccc_resident_row()
+    se <- app_data()$all_forms$s_eval
+    if (!is.null(se) && nrow(se) > 0) {
+      se <- se[as.character(se$record_id) == as.character(ri$record_id), , drop = FALSE]
+      if ("redcap_repeat_instrument" %in% names(se))
+        se <- se[!is.na(se$redcap_repeat_instrument) & se$redcap_repeat_instrument == "s_eval", , drop = FALSE]
+    }
+    gmed::seval_qi_ps_ui(se, ri$current_period, data_dict = app_data()$data_dict)
+  })
+
+  gmed::mod_scholarship_view_server(
+    "ccc_schol",
+    schol_data = reactive({
+      rid <- selected_resident_id(); req(rid)
+      sch <- app_data()$all_forms$scholarship
+      if (is.null(sch) || nrow(sch) == 0) return(NULL)
+      sch[as.character(sch$record_id) == as.character(rid), , drop = FALSE]
+    }),
+    title = "Scholarship", show_intro = FALSE, actions = FALSE
+  )
+
+  # Assessment progress charts + core-curriculum completion (as in coach.dash):
+  # faculty -> resident assessments, resident -> faculty evaluations, and
+  # conference questions in one frame, tagged by source_form.
+  .ccc_combined_assess <- reactive({
+    af <- app_data()$all_forms
+    tag <- function(d, src) if (is.null(d) || nrow(d) == 0) NULL else dplyr::mutate(d, source_form = src)
+    fe <- af$faculty_evaluation
+    if (!is.null(fe) && nrow(fe) > 0)
+      fe <- dplyr::mutate(fe,
+        ass_date  = if ("fac_eval_date" %in% names(fe)) fac_eval_date else NA_character_,
+        ass_level = if ("fac_eval_level" %in% names(fe)) fac_eval_level else NA_character_)
+    dplyr::bind_rows(tag(af$assessment, "assessment"), tag(fe, "faculty_evaluation"),
+                     tag(af$questions, "questions"))
+  })
+  gmed::assessment_viz_server(
+    "ccc_assess_charts",
+    data = .ccc_combined_assess,
+    record_id = selected_resident_id,
+    resident_name = reactive(.ccc_resident_row()$full_name)
+  )
+  gmed::mod_cc_completion_server(
+    "ccc_cc_completion",
+    rdm_data = .ccc_combined_assess,
+    record_id = selected_resident_id,
+    resident_data = .ccc_resident_row
+  )
+
   gmed::mod_plus_delta_table_server(
     "ccc_pd_mod",
     rdm_data  = .ccc_assessment_data,
@@ -1106,7 +1190,11 @@ create_server <- function(initial_data, server_state = NULL) {
       return(p(class = "text-muted mt-2", icon("info-circle"),
                " No evaluation data found for this resident."))
     }
-    tagList(tags$hr(style = "margin: 12px 0 8px;"), gmed::mod_eval_feedback_ui("ccc_ef_mod"))
+    tagList(tags$hr(style = "margin: 12px 0 8px;"), gmed::mod_eval_feedback_ui("ccc_ef_mod"),
+            tags$hr(),
+            gmed::assessment_viz_ui("ccc_assess_charts", title = "Assessment Progress"),
+            tags$hr(),
+            gmed::mod_cc_completion_ui("ccc_cc_completion"))
   })
 
   output$ccc_pd_section <- renderUI({
@@ -1441,6 +1529,32 @@ create_server <- function(initial_data, server_state = NULL) {
       ),
       tags$br(),
 
+      # ── 3b. Resident progress: data snapshot, QI/PS, scholarship ───────────
+      fluidRow(
+        column(width = 6,
+          roundsui::roundsui_card(
+            title = "Review Data Snapshot",
+            reviewkit::mod_snapshot_panel_ui("ccc_snapshot")
+          )
+        ),
+        column(width = 6,
+          roundsui::roundsui_card(
+            title = "QI, Patient Safety & Committees",
+            uiOutput("ccc_qi_ps")
+          )
+        )
+      ),
+      tags$br(),
+      fluidRow(
+        column(width = 12,
+          roundsui::roundsui_card(
+            title = "Scholarship",
+            gmed::mod_scholarship_view_ui("ccc_schol")
+          )
+        )
+      ),
+      tags$br(),
+
       # ── 4. Additional Resident Data (toggle buttons, no re-render) ──────────
       fluidRow(
         column(width = 12,
@@ -1701,32 +1815,24 @@ create_server <- function(initial_data, server_state = NULL) {
     })
   })
 
-  # Coach ILP Display
+  # Coach review for the CCC: ILP goals (last | this period) with the coach's
+  # note on each, the Finalized ILP, and the coach's other notes
+  # (R/ccc_review_context.R).
   output$coach_ilp_display <- renderUI({
     rid <- selected_resident_id()
     req(rid)
-
     resident_info <- app_data()$residents %>%
       filter(record_id == rid) %>%
       slice(1)
-
-    coach_data <- get_coach_review_data(
-      app_data(),
-      rid,
-      resident_info$current_period
-    )
-
-    if (nrow(coach_data) == 0 || is.na(coach_data$coach_ilp_final[1]) || nchar(trimws(coach_data$coach_ilp_final[1])) == 0) {
-      return(p(
-        class = "text-muted",
-        icon("info-circle"),
-        " No coach ILP available for this period"
-      ))
-    }
-
-    div(
-      p(strong("Coach ILP:")),
-      p(coach_data$coach_ilp_final[1])
+    pn <- resident_info$current_period
+    pnum <- get_period_number(pn)
+    prev_pn <- if (!is.na(pnum) && pnum > 0) get_period_name(pnum - 1L) else NA_character_
+    coach_data <- get_coach_review_data(app_data(), rid, pn)
+    ccc_coach_review_ui(
+      coach_row = coach_data,
+      cur_ilp   = ccc_ilp_row(app_data()$all_forms, rid, pn),
+      prev_ilp  = ccc_ilp_row(app_data()$all_forms, rid, prev_pn),
+      data_dict = app_data()$data_dict
     )
   })
 
