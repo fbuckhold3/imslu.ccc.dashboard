@@ -188,6 +188,40 @@
         "Archs": "S7.so.dSYM"
       }
     },
+    "amiontools": {
+      "Source": "github",
+      "Repository": null,
+      "description": {
+        "Package": "amiontools",
+        "Title": "Shared Amion Schedule Fetch, Classification, and Crosswalk Tools",
+        "Version": "0.2.2",
+        "Authors@R": "\n    person(\"Fred\", \"Buckhold\", , \"fbuckhold3@icloud.com\", role = c(\"aut\", \"cre\"))",
+        "Description": "Shared functions for pulling resident schedule data from\n    Amion, classifying assignments into top-level rotation categories, and\n    crosswalking Amion identities against RDM resident_id records. Used by\n    amion-va-report and downstream rotation-analysis, attendance-\n    reconciliation, and duty-hour tools across the IMSLU / GME Tools\n    ecosystem.",
+        "License": "MIT + file LICENSE",
+        "Encoding": "UTF-8",
+        "Roxygen": "list(markdown = TRUE)",
+        "Imports": "dplyr, DT, gmed, httr, jsonlite, lubridate, plotly, REDCapR,\nshiny, shinycssloaders, tidyr",
+        "Suggests": "testthat (>= 3.0.0)",
+        "Config/testthat/edition": "3",
+        "Config/roxygen2/version": "8.0.0",
+        "RemoteType": "github",
+        "RemoteHost": "api.github.com",
+        "RemoteRepo": "amiontools",
+        "RemoteUsername": "fbuckhold3",
+        "RemoteRef": "4dbfabf",
+        "RemoteSha": "4dbfabfa893d7e81ba913ec004ce0ac8c83e18fb",
+        "GithubRepo": "amiontools",
+        "GithubUsername": "fbuckhold3",
+        "GithubRef": "4dbfabf",
+        "GithubSHA1": "4dbfabfa893d7e81ba913ec004ce0ac8c83e18fb",
+        "NeedsCompilation": "no",
+        "Packaged": "2026-11-17 23:31:24 UTC; home_base",
+        "Author": "Fred Buckhold [aut, cre]",
+        "Maintainer": "Fred Buckhold <fbuckhold3@icloud.com>",
+        "Depends": "R (>= 4.1.0)",
+        "Built": "R 4.6.0; ; 2026-11-17 23:31:25 UTC; unix"
+      }
+    },
     "askpass": {
       "Source": "CRAN",
       "Repository": "https://cloud.r-project.org",
@@ -1073,31 +1107,32 @@
       "description": {
         "Package": "gmed",
         "Title": "What the Package Does (One Line, Title Case)",
-        "Version": "0.0.2",
+        "Version": "0.0.4",
         "Authors@R": "\n    person(\"First\", \"Last\", , \"first.last@example.com\", role = c(\"aut\", \"cre\"))",
         "Description": "What the package does (one paragraph).",
         "License": "MIT + file LICENSE",
         "Encoding": "UTF-8",
         "Roxygen": "list(markdown = TRUE)",
-        "Suggests": "knitr,\nrmarkdown,\ntestthat (>= 3.0.0)",
+        "Suggests": "knitr, rmarkdown, testthat (>= 3.0.0)",
         "Config/testthat/edition": "3",
         "Imports": "dplyr, httr, curl, readr, jsonlite, DT, reactable, htmltools,\nplotly, rlang, config, lubridate, tidyr, shinyjs, shiny, bslib,\ndata.table, tibble, purrr, roundsui, iteviz",
+        "Remotes": "fbuckhold3/roundsui, fbuckhold3/im-ite-analyzer/r/iteviz",
         "Config/roxygen2/version": "8.0.0",
-        "Author": "First Last [aut, cre]",
-        "Maintainer": "First Last <first.last@example.com>",
-        "Built": "R 4.6.0; ; 2026-10-31 17:07:01 UTC; unix",
         "RemoteType": "github",
-        "Remotes": "fbuckhold3/roundsui,\nfbuckhold3/im-ite-analyzer/r/iteviz",
         "RemoteHost": "api.github.com",
-        "RemoteUsername": "fbuckhold3",
         "RemoteRepo": "gmed",
-        "RemoteRef": "main",
-        "RemoteSha": "b82727020422db50f31fa41f593cb83059fd20ab",
-        "GithubHost": "api.github.com",
+        "RemoteUsername": "fbuckhold3",
+        "RemoteRef": "d31098277750277fbe7383b73709a02e0c7561e4",
+        "RemoteSha": "d31098277750277fbe7383b73709a02e0c7561e4",
         "GithubRepo": "gmed",
         "GithubUsername": "fbuckhold3",
-        "GithubRef": "main",
-        "GithubSHA1": "b82727020422db50f31fa41f593cb83059fd20ab"
+        "GithubRef": "d31098277750277fbe7383b73709a02e0c7561e4",
+        "GithubSHA1": "d31098277750277fbe7383b73709a02e0c7561e4",
+        "NeedsCompilation": "no",
+        "Packaged": "2026-11-17 23:30:23 UTC; home_base",
+        "Author": "First Last [aut, cre]",
+        "Maintainer": "First Last <first.last@example.com>",
+        "Built": "R 4.6.0; ; 2026-11-17 23:30:24 UTC; unix"
       }
     },
     "gtable": {
@@ -2184,6 +2219,41 @@
         "Built": "R 4.6.0; ; 2026-05-17 02:15:01 UTC; unix"
       }
     },
+    "reviewkit": {
+      "Source": "github",
+      "Repository": null,
+      "description": {
+        "Package": "reviewkit",
+        "Title": "Shared Data Snapshot and Readiness Gate for Semi-Annual Resident\nReview",
+        "Version": "0.3.2",
+        "Authors@R": "\n    person(\"Fred\", \"Buckhold\", , \"fbuckhold3@icloud.com\", role = c(\"aut\", \"cre\"))",
+        "Description": "One snapshot of a resident's review-window data (duty hours,\n    conference attendance, MKSAP, peer reviews, faculty assessments, ITE),\n    built once when the self-evaluation is submitted and read by every later\n    step of the review (coach, second reviewer, CCC), so each step sees the\n    same numbers. Also the data-readiness gate the self-evaluation enforces\n    before submission, and JSON storage for the frozen snapshot. Built on\n    amiontools (schedule, duty hours, attendance) and gmed (RDM loading).",
+        "License": "MIT + file LICENSE",
+        "Encoding": "UTF-8",
+        "Roxygen": "list(markdown = TRUE)",
+        "Depends": "R (>= 4.1)",
+        "Imports": "amiontools (>= 0.2.0), dplyr, gmed, jsonlite, shiny, tibble",
+        "Remotes": "fbuckhold3/amiontools, fbuckhold3/gmed",
+        "Suggests": "testthat (>= 3.0.0)",
+        "Config/testthat/edition": "3",
+        "Config/roxygen2/version": "8.0.0",
+        "RemoteType": "github",
+        "RemoteHost": "api.github.com",
+        "RemoteRepo": "reviewkit",
+        "RemoteUsername": "fbuckhold3",
+        "RemoteRef": "bac603bc9a70f99e332d98f67ef3704dbf97bfe8",
+        "RemoteSha": "bac603bc9a70f99e332d98f67ef3704dbf97bfe8",
+        "GithubRepo": "reviewkit",
+        "GithubUsername": "fbuckhold3",
+        "GithubRef": "bac603bc9a70f99e332d98f67ef3704dbf97bfe8",
+        "GithubSHA1": "bac603bc9a70f99e332d98f67ef3704dbf97bfe8",
+        "NeedsCompilation": "no",
+        "Packaged": "2026-11-17 23:30:28 UTC; home_base",
+        "Author": "Fred Buckhold [aut, cre]",
+        "Maintainer": "Fred Buckhold <fbuckhold3@icloud.com>",
+        "Built": "R 4.6.0; ; 2026-11-17 23:30:28 UTC; unix"
+      }
+    },
     "rlang": {
       "Source": "CRAN",
       "Repository": "https://cloud.r-project.org",
@@ -2369,6 +2439,39 @@
         "Repository": "CRAN",
         "Date/Publication": "2026-06-21 14:10:08 UTC",
         "Built": "R 4.6.0; ; 2026-06-21 15:41:33 UTC; unix"
+      }
+    },
+    "shinycssloaders": {
+      "Source": "CRAN",
+      "Repository": "https://cloud.r-project.org",
+      "description": {
+        "Package": "shinycssloaders",
+        "Title": "Add Loading Animations to a 'shiny' Output While It's\nRecalculating",
+        "Version": "1.1.0",
+        "Authors@R": "c(\n    person(\"Dean\",\"Attali\",email=\"daattali@gmail.com\",role=c(\"aut\",\"cre\"),\n        comment = c(\"Maintainer/developer of shinycssloaders since 2019\", ORCID=\"0000-0002-5645-3493\")),\n    person(\"Andras\",\"Sali\",email=\"andras.sali@alphacruncher.hu\",role=c(\"aut\"),comment=\"Original creator of shinycssloaders package\"),\n    person(\"Luke\",\"Hass\",role=c(\"ctb\",\"cph\"),comment=\"Author of included CSS loader code\")\n    )",
+        "Description": "When a 'Shiny' output (such as a plot, table, map, etc.) is recalculating, it remains \n    visible but gets greyed out. Using 'shinycssloaders', you can add a loading animation (\"spinner\")\n    to outputs instead. By wrapping a 'Shiny' output in 'withSpinner()', a spinner will automatically\n    appear while the output is recalculating. You can also manually show and hide the spinner, or add\n    a full-page spinner to cover the entire page.\n    See the demo online at <https://daattali.com/shiny/shinycssloaders-demo/>.",
+        "License": "MIT + file LICENSE",
+        "URL": "https://github.com/daattali/shinycssloaders,\nhttps://daattali.com/shiny/shinycssloaders-demo/",
+        "BugReports": "https://github.com/daattali/shinycssloaders/issues",
+        "Depends": "R (>= 3.1)",
+        "Imports": "digest, glue, grDevices, htmltools (>= 0.3.5), shiny",
+        "Suggests": "knitr, shinydisconnect, shinyjs",
+        "RoxygenNote": "7.2.3",
+        "Encoding": "UTF-8",
+        "NeedsCompilation": "no",
+        "Packaged": "2024-07-30 18:52:48 UTC; Dean",
+        "Author": "Dean Attali [aut, cre] (Maintainer/developer of shinycssloaders since\n    2019, <https://orcid.org/0000-0002-5645-3493>),\n  Andras Sali [aut] (Original creator of shinycssloaders package),\n  Luke Hass [ctb, cph] (Author of included CSS loader code)",
+        "Maintainer": "Dean Attali <daattali@gmail.com>",
+        "Repository": "CRAN",
+        "Date/Publication": "2024-07-30 22:30:02 UTC",
+        "Built": "R 4.6.0; ; 2026-04-26 11:10:57 UTC; unix",
+        "RemoteType": "standard",
+        "RemoteRef": "shinycssloaders",
+        "RemotePkgRef": "shinycssloaders",
+        "RemoteRepos": "https://cloud.r-project.org",
+        "RemoteReposName": "CRAN",
+        "RemotePkgPlatform": "aarch64-apple-darwin23",
+        "RemoteSha": "1.1.0"
       }
     },
     "shinyjs": {
@@ -2957,6 +3060,9 @@
     "CLAUDE.md": {
       "checksum": "09dcd98bb3e70dec263a7f11dc451a4a"
     },
+    "R/ccc_review_context.R": {
+      "checksum": "588f6f505119be41b64dd70a7cfa9f33"
+    },
     "R/global.R": {
       "checksum": "5281de7d2341a422e0b83d8e1ea7d49b"
     },
@@ -2967,10 +3073,10 @@
       "checksum": "69752b6293acf087bb6ff9c117497246"
     },
     "R/server.R": {
-      "checksum": "8ee3e103c36583abf2827f510a4bc820"
+      "checksum": "d3ff818c1d66d52104fb230a481e2d4c"
     },
     "R/ui.R": {
-      "checksum": "72237a2a391e3426312370cd3339b3c3"
+      "checksum": "79e33eea1764ba04d1aed77461a446d1"
     },
     "R/wrappers.R": {
       "checksum": "5c873e1325fd3702efbd5f69e3eccc54"
@@ -2979,7 +3085,7 @@
       "checksum": "0fdf078475880632723442fb951bb07a"
     },
     "renv.lock": {
-      "checksum": "109723c9c87c4bc797ec874814a2d623"
+      "checksum": "caa809178715150a3b8babf008372c59"
     },
     "www/.DS_Store": {
       "checksum": "0b40f29d2505082a87270c877719b8b8"
