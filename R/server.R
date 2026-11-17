@@ -324,6 +324,15 @@ create_server <- function(initial_data, server_state = NULL) {
 
   gmed::mod_seval_boards_display_server(
     "ccc_boards_mod",
+    # Program's MKSAP import for this resident (replaces the self-reported
+    # completion question residents are no longer asked).
+    mksap_progress = reactive({
+      rid <- selected_resident_id()
+      if (is.null(rid)) return(NULL)
+      mk <- app_data()$all_forms$mksap_progress
+      if (is.null(mk) || nrow(mk) == 0) return(NULL)
+      mk[as.character(mk$record_id) == as.character(rid), , drop = FALSE]
+    }),
     current_s_eval = reactive({
       rid <- selected_resident_id()
       if (is.null(rid)) return(NULL)
