@@ -3,8 +3,9 @@
 
 ui <- roundsui::roundsui_page(
   title        = "CCC Dashboard",
-  base_font    = "Inter",
-  heading_font = "Inter",
+  # base_font/heading_font left unset on purpose: roundsui's default loads
+  # Inter via font_google() with a sans-serif fallback. Passing a bare
+  # "Inter" string skips that and renders serif where Inter isn't installed.
   # include_shinyjs defaults TRUE and calls shinyjs::useShinyjs() itself -
   # the app's own explicit call (previously here) would have double-inserted it.
 
