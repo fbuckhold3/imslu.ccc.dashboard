@@ -685,12 +685,22 @@ get_form_data_for_period <- function(all_forms, form_name, record_id, period_nam
 # Fetch one repeating form, attach redcap_repeat_instrument, translate its
 # period field, and remove non-resident records.
 .fetch_ccc_form <- function(form_name, period_field, rdm_token, redcap_url,
-                             data_dict, active_ids = character(0)) {
+                             data_dict, active_ids = character(0),
+                             fields = NULL) {
+  # fields = NULL pulls the whole form; a vector pulls just those fields
+  # (plus record_id), e.g. the few s_eval fields the review table needs.
   result <- tryCatch(
-    REDCapR::redcap_read_oneshot(
-      redcap_uri   = redcap_url, token = rdm_token,
-      forms        = form_name,  raw_or_label = "raw", verbose = FALSE
-    ),
+    if (is.null(fields)) {
+      REDCapR::redcap_read_oneshot(
+        redcap_uri   = redcap_url, token = rdm_token,
+        forms        = form_name,  raw_or_label = "raw", verbose = FALSE
+      )
+    } else {
+      REDCapR::redcap_read_oneshot(
+        redcap_uri   = redcap_url, token = rdm_token,
+        fields       = unique(c("record_id", fields)), raw_or_label = "raw", verbose = FALSE
+      )
+    },
     error = function(e) { warning(".fetch_ccc_form: ", form_name, " — ", e$message); NULL }
   )
   if (is.null(result) || !isTRUE(result$success)) return(data.frame())
@@ -701,6 +711,9 @@ get_form_data_for_period <- function(all_forms, form_name, record_id, period_nam
 
   # Keep only repeating rows; restrict to active resident record IDs
   df <- df[!is.na(df$redcap_repeat_instance), , drop = FALSE]
+  # A fields= export also returns other instruments' rows (blank fields)
+  if (!is.null(fields))
+    df <- df[!is.na(df$redcap_repeat_instrument) & df$redcap_repeat_instrument == form_name, , drop = FALSE]
   if (length(active_ids) > 0 && "record_id" %in% names(df))
     df <- df[df$record_id %in% active_ids, , drop = FALSE]
 
@@ -760,11 +773,18 @@ load_ccc_phase1 <- function(
     res_raw
   }
 
-  # 4. Three review forms needed for the completion table
+  # 4. Review forms needed for the completion table
   message("[Phase 1] Review forms...")
   ccc_review    <- .fetch_ccc_form("ccc_review",    "ccc_session",  rdm_token, redcap_url, data_dict, active_ids)
   coach_rev     <- .fetch_ccc_form("coach_rev",     "coach_period", rdm_token, redcap_url, data_dict, active_ids)
   second_review <- .fetch_ccc_form("second_review", "second_period",rdm_token, redcap_url, data_dict, active_ids)
+  # Self-eval status column + snapshot card: just the fields they read.
+  # Phase 2 replaces this with the full s_eval form.
+  s_eval        <- .fetch_ccc_form("s_eval", "s_e_period", rdm_token, redcap_url, data_dict, active_ids,
+                                   fields = c("s_e_period", "s_e_date", "s_e_snapshot_json",
+                                              "s_e_gate_override", "s_e_gate_override_reason",
+                                              "s_e_gate_override_by", "s_e_gate_override_date",
+                                              "s_e_well", "s_e_plus", "s_e_delta"))
 
   # 5. Cached milestone medians (~1 sec)
   message("[Phase 1] Cached medians...")
@@ -781,7 +801,8 @@ load_ccc_phase1 <- function(
     all_forms          = list(
       ccc_review    = ccc_review,
       coach_rev     = coach_rev,
-      second_review = second_review
+      second_review = second_review,
+      s_eval        = s_eval
     ),
     data_dict          = data_dict,
     historical_medians = cached_medians,
@@ -805,15 +826,15 @@ load_ccc_phase1 <- function(
 ccc_nav_blocks <- list(
   list(
     id    = "semiannual",
-    label = "Semi-Annual Reviews",
+    label = "Milestone Review (Semi-Annual)",
     icon  = "calendar-check",
-    desc  = "Review table, filters & resident detail"
+    desc  = "Self-eval, coach & second review, milestones, CCC ILP"
   ),
   list(
     id    = "interim",
-    label = "Interim Reviews",
+    label = "Interim Issues",
     icon  = "clipboard-list",
-    desc  = "Ad hoc discussions & follow-up tracking"
+    desc  = "Coach interim notes, ad hoc discussions & follow-up tracking"
   ),
   list(
     id    = "milestones",

@@ -5,6 +5,24 @@
 
 # ── Section UI helpers (called from main_view renderUI) ────────────────────────
 
+# Numbered step heading for the semi-annual milestone review, so the panel
+# reads in review-chain order (self-eval -> coach -> second -> milestones ->
+# CCC decision).
+.ccc_step_heading <- function(n, title, subtitle = NULL) {
+  div(
+    style = "margin: 24px 0 12px 0;",
+    h4(style = "margin: 0; display:flex; align-items:baseline; gap:10px;",
+      tags$span(n, style = paste0(
+        "font-size:0.8rem; font-weight:700; color:var(--roundsui-accent);",
+        " border:1px solid var(--roundsui-accent); border-radius:999px;",
+        " min-width:22px; height:22px; display:inline-flex;",
+        " align-items:center; justify-content:center;")),
+      title),
+    if (!is.null(subtitle))
+      p(class = "text-muted", style = "font-size:0.88rem; margin:4px 0 0 32px;", subtitle)
+  )
+}
+
 semiannual_section_ui <- function() {
   tagList(
     br(),
@@ -144,6 +162,16 @@ interim_section_ui <- function() {
         color: var(--roundsui-ink-muted);
       }
     ")),
+
+    roundsui::roundsui_card(
+      title = "Coach Interim Notes",
+      tags$p(
+        style = "font-size:0.9rem; color:var(--roundsui-ink-muted); margin-bottom:14px;",
+        "Notes coaches logged in the coaching dashboard between semi-annual reviews, newest first."
+      ),
+      DT::DTOutput("coach_interim_table")
+    ),
+    tags$br(),
 
     roundsui::roundsui_card(
       title = "CCC Review Records",
@@ -474,6 +502,12 @@ create_server <- function(initial_data, server_state = NULL) {
 
   # ── Navigation ──────────────────────────────────────────────────────────────
 
+  # From the milestone review's header link to the Interim Issues section.
+  observeEvent(input$goto_interim, {
+    req(nav_state$current == "semiannual")
+    nav_state$current <- "interim"
+  })
+
   observeEvent(input$nav_block, {
     req(nav_state$current == "home")
     nav_state$current <- input$nav_block
@@ -776,6 +810,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
   # Review status filters
   observeEvent(input$filter_all, { filter_completion("all") })
+  observeEvent(input$filter_self_done, { filter_completion("self_done") })
   observeEvent(input$filter_all_done, { filter_completion("all_done") })
   observeEvent(input$filter_coach_done, { filter_completion("coach_done") })
   observeEvent(input$filter_coach_second_done, { filter_completion("coach_second_done") })
@@ -799,6 +834,7 @@ create_server <- function(initial_data, server_state = NULL) {
     cur <- filter_completion()
     div(style = "margin: 8px 0;",
       .mk_filter_btn("filter_all",               "All",                 cur, "all"),
+      .mk_filter_btn("filter_self_done",          "Self-Eval Submitted", cur, "self_done"),
       .mk_filter_btn("filter_all_done",           "All Done",            cur, "all_done"),
       .mk_filter_btn("filter_coach_done",         "Coach Done",          cur, "coach_done"),
       .mk_filter_btn("filter_coach_second_done",  "Coach & Second Done", cur, "coach_second_done")
@@ -940,6 +976,7 @@ create_server <- function(initial_data, server_state = NULL) {
       return(data.frame(
         Resident = character(0),
         Level = character(0),
+        `Self-Eval` = character(0),
         `Coach Name` = character(0),
         `Coach Status` = character(0),
         `Second Reviewer` = character(0),
@@ -957,6 +994,9 @@ create_server <- function(initial_data, server_state = NULL) {
       if (completion_filter == "all_done") {
         filtered_table <- filtered_table %>%
           filter(coach_complete & second_complete & ccc_complete)
+      } else if (completion_filter == "self_done") {
+        filtered_table <- filtered_table %>%
+          filter(self_eval %in% c("Submitted", "Override"))
       } else if (completion_filter == "coach_done") {
         filtered_table <- filtered_table %>%
           filter(coach_complete)
@@ -988,6 +1028,7 @@ create_server <- function(initial_data, server_state = NULL) {
       return(data.frame(
         Resident = character(0),
         Level = character(0),
+        `Self-Eval` = character(0),
         `Coach Name` = character(0),
         `Coach Status` = character(0),
         `Second Reviewer` = character(0),
@@ -1005,6 +1046,7 @@ create_server <- function(initial_data, server_state = NULL) {
       select(
         Resident = resident,
         Level = level,
+        `Self-Eval` = self_eval,
         `Coach Name` = coach_name,
         `Coach Status` = coach_complete,
         `Second Reviewer` = second_rev_name,
@@ -1028,6 +1070,13 @@ create_server <- function(initial_data, server_state = NULL) {
         dom = 'ft'
       )
     ) %>%
+      DT::formatStyle(
+        'Self-Eval',
+        color = DT::styleEqual(
+          c("Submitted", "Override", "In progress", "Not started"),
+          c("var(--roundsui-success, #16A34A)", "var(--roundsui-warning, #C2760A)",
+            "var(--roundsui-ink-muted, #5B6472)", "var(--roundsui-danger, #D33A2C)"))
+      ) %>%
       DT::formatStyle(
         'Coach Status',
         color = DT::styleEqual(c("✓", "✗"), c('#28a745', '#dc2626'))
@@ -1070,6 +1119,9 @@ create_server <- function(initial_data, server_state = NULL) {
       if (completion_filter == "all_done") {
         filtered_table <- filtered_table %>%
           filter(coach_complete & second_complete & ccc_complete)
+      } else if (completion_filter == "self_done") {
+        filtered_table <- filtered_table %>%
+          filter(self_eval %in% c("Submitted", "Override"))
       } else if (completion_filter == "coach_done") {
         filtered_table <- filtered_table %>%
           filter(coach_complete)
@@ -1101,10 +1153,12 @@ create_server <- function(initial_data, server_state = NULL) {
     coach_completed <- sum(filtered_table$coach_complete, na.rm = TRUE)
     second_completed <- sum(filtered_table$second_complete, na.rm = TRUE)
     ccc_completed <- sum(filtered_table$ccc_complete, na.rm = TRUE)
+    self_submitted <- sum(filtered_table$self_eval %in% c("Submitted", "Override"))
 
     tagList(
       p(
         strong("Total Residents: "), total, br(),
+        strong("Self-Evals Submitted: "), self_submitted, " / ", total, br(),
         strong("Coach Reviews: "), coach_completed, " / ", total, br(),
         strong("Second Reviews: "), second_completed, " / ", total, br(),
         strong("CCC Reviews: "), ccc_completed, " / ", total
@@ -1469,21 +1523,22 @@ create_server <- function(initial_data, server_state = NULL) {
     }, error = function(e) NULL)
 
     tagList(
-      # ── 1. Resident header + Ad Hoc button ──────────────────────────────────
-      fluidRow(
-        column(width = 10,
-          roundsui::roundsui_resident_panel(
-            resident_name = resident_info$full_name,
-            level         = resident_info$current_period,
-            coach         = coach_display
-          )
-        ),
-        column(width = 2,
-          div(style = "padding-top: 15px; text-align: right;",
-            actionButton("log_adhoc_meeting", "Log Ad Hoc Meeting",
-                         icon = icon("calendar-plus"), class = "btn-warning")
-          )
-        )
+      # ── 1. Resident header ───────────────────────────────────────────────────
+      # The semi-annual milestone review. Interim issues (ad hoc discussions,
+      # coach interim notes, follow-up tracking) live under Interim Issues;
+      # the quiet links below lead there without crowding this review.
+      roundsui::roundsui_resident_panel(
+        resident_name = resident_info$full_name,
+        level         = resident_info$current_period,
+        coach         = coach_display
+      ),
+      div(
+        class = "text-muted",
+        style = "font-size:0.88rem; margin: 6px 0 0 0;",
+        icon("clipboard-list"), " Interim issues: ",
+        actionLink("goto_interim", "open Interim Issues"),
+        " \u00b7 ",
+        actionLink("log_adhoc_meeting", "log an ad hoc meeting")
       ),
       uiOutput("phase2_loading_banner"),
       tags$hr(),
@@ -1508,28 +1563,9 @@ create_server <- function(initial_data, server_state = NULL) {
       ),
       tags$hr(),
 
-      # ── 3. ILP Section ───────────────────────────────────────────────────────
-      h4("CCC Review Form", style = "margin-top: 20px;"),
-      p(class = "text-muted", style = "margin-bottom: 12px;",
-        "Complete the following fields based on the committee's discussion and review of the resident's performance."),
-      fluidRow(
-        column(width = 12,
-          roundsui::roundsui_card(
-            title = "Individual Learning Plan",
-            uiOutput("prev_ccc_ilp_display"),
-            uiOutput("coach_ilp_display"),
-            tags$br(),
-            uiOutput("second_comments_display"),
-            tags$br(),
-            textAreaInput("ccc_ilp", "CCC ILP:",
-              value = fld("ccc_ilp"), rows = 4, width = "100%",
-              placeholder = "Enter CCC Individual Learning Plan...")
-          )
-        )
-      ),
-      tags$br(),
-
-      # ── 3b. Resident progress: data snapshot, QI/PS, scholarship ───────────
+      # ── Review chain: self-eval -> coach -> second -> milestones -> CCC ──────
+      .ccc_step_heading(1, "Self-Evaluation",
+        "What the resident submitted, with the data snapshot frozen at Submit."),
       fluidRow(
         column(width = 6,
           roundsui::roundsui_card(
@@ -1555,6 +1591,33 @@ create_server <- function(initial_data, server_state = NULL) {
       ),
       tags$br(),
 
+      .ccc_step_heading(2, "Coach Review",
+        "ILP goals with the coach's notes, the Finalized ILP, and the coach's meeting notes."),
+      fluidRow(
+        column(width = 12,
+          roundsui::roundsui_card(
+            title = "Coach Review & ILP",
+            uiOutput("prev_ccc_ilp_display"),
+            uiOutput("coach_ilp_display")
+          )
+        )
+      ),
+      tags$br(),
+
+      .ccc_step_heading(3, "Second Review",
+        "The second reviewer's comments and whether they approved the coach's milestones."),
+      fluidRow(
+        column(width = 12,
+          roundsui::roundsui_card(
+            title = "Second Review",
+            uiOutput("second_review_summary")
+          )
+        )
+      ),
+      tags$br(),
+
+      .ccc_step_heading(4, "Milestones",
+        "Supporting data, then ACGME, program and self ratings for the period."),
       # ── 4. Additional Resident Data (toggle buttons, no re-render) ──────────
       fluidRow(
         column(width = 12,
@@ -1583,8 +1646,6 @@ create_server <- function(initial_data, server_state = NULL) {
       ),
       tags$br(),
 
-      # ── 5. Milestone Grid (2×2) ──────────────────────────────────────────────
-      h4("Milestones", style = "margin-top: 10px; margin-bottom: 12px;"),
       fluidRow(
         column(width = 6,
           tags$p(class = "text-muted mb-1", style = "font-size:0.8rem; text-transform:uppercase; letter-spacing:.06em;",
@@ -1624,6 +1685,20 @@ create_server <- function(initial_data, server_state = NULL) {
               choices  = c("No" = "0", "Yes" = "1"),
               selected = fld("ccc_mile", "0"), inline = TRUE),
             uiOutput("milestone_discussion_content")
+          )
+        )
+      ),
+      tags$br(),
+
+      .ccc_step_heading(5, "CCC Decision",
+        "The committee's ILP, follow-up issues and concerns."),
+      fluidRow(
+        column(width = 12,
+          roundsui::roundsui_card(
+            title = "CCC Individual Learning Plan",
+            textAreaInput("ccc_ilp", "CCC ILP:",
+              value = fld("ccc_ilp"), rows = 4, width = "100%",
+              placeholder = "Enter CCC Individual Learning Plan...")
           )
         )
       ),
@@ -2028,29 +2103,51 @@ create_server <- function(initial_data, server_state = NULL) {
     )
 
     if (nrow(second_data) == 0) {
-      return(p(class = "text-muted fst-italic", style = "font-size:0.85rem;",
-               icon("info-circle"), " Not yet completed"))
+      return(p(class = "text-muted fst-italic mb-0", style = "font-size:0.9rem;",
+               icon("info-circle"), " The second review for this period isn't done yet."))
     }
 
+    txt <- function(f) {
+      if (!f %in% names(second_data)) return(NULL)
+      v <- second_data[[f]][1]
+      if (is.null(v) || is.na(v) || !nzchar(trimws(as.character(v)))) NULL else as.character(v)
+    }
     mk_row <- function(label, val) {
-      if (is.null(val) || is.na(val) || nchar(trimws(val)) == 0) return(NULL)
-      div(style = "margin-bottom:8px;",
+      if (is.null(val)) return(NULL)
+      div(style = "margin-bottom:12px;",
         tags$span(class = "fw-semibold", style = "font-size:0.8rem; text-transform:uppercase; letter-spacing:.04em; color:var(--roundsui-ink-muted);",
                   label),
-        p(style = "font-size:0.88rem; margin:2px 0 0 0; line-height:1.4;", val)
+        p(style = "font-size:0.92rem; margin:2px 0 0 0; line-height:1.45; white-space:pre-wrap;", val)
       )
     }
 
-    approved_val <- if ("second_approve" %in% names(second_data) && !is.na(second_data$second_approve[1]))
-      if (second_data$second_approve[1] == "1") "Yes — milestones approved" else "No" else NULL
+    # second_approve: "Do you agree with the milestones as reported by the
+    # primary coach?" 1 = Yes, 0 = No (then second_miles_comment says why).
+    approve <- txt("second_approve")
+    approval_ui <- if (identical(approve, "1")) {
+      roundsui::roundsui_status_badge("Agrees with the coach's milestones", status = "success")
+    } else if (identical(approve, "0")) {
+      roundsui::roundsui_status_badge("Does not agree with the coach's milestones", status = "warning")
+    } else {
+      roundsui::roundsui_status_badge("Milestone agreement not recorded", status = "pending")
+    }
+
+    reviewer <- txt("second_rev")
+    if (!is.null(reviewer) && "second_rev" %in% app_data()$data_dict$field_name) {
+      ch <- get_field_choices(app_data()$data_dict, "second_rev")
+      if (reviewer %in% names(ch)) reviewer <- as.character(ch[reviewer])
+    }
+    by_line <- paste(c(reviewer, txt("second_date")), collapse = " \u00b7 ")
 
     tagList(
-      mk_row("Comments",          if ("second_comments"      %in% names(second_data)) second_data$second_comments[1]      else NULL),
-      mk_row("Milestones",        approved_val),
-      mk_row("Milestone Notes",   if ("second_miles_comment" %in% names(second_data)) second_data$second_miles_comment[1] else NULL),
-      if (is.null(approved_val) &&
-          (!"second_comments" %in% names(second_data) || is.na(second_data$second_comments[1])))
-        p(class = "text-success", style = "font-size:0.88rem;", icon("check"), " Completed")
+      div(style = "display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:12px;",
+        approval_ui,
+        if (nzchar(by_line)) tags$span(class = "text-muted", style = "font-size:0.85rem;", by_line)
+      ),
+      mk_row("Milestone notes", txt("second_miles_comment")),
+      mk_row("Comments on the ILP and review", txt("second_comments")),
+      if (is.null(txt("second_miles_comment")) && is.null(txt("second_comments")))
+        p(class = "text-muted fst-italic mb-0", style = "font-size:0.9rem;", "No comments entered.")
     )
   })
 
@@ -4430,6 +4527,61 @@ create_server <- function(initial_data, server_state = NULL) {
         fontWeight = "600", fontSize = "0.95rem", color = "var(--roundsui-accent)")
     }, error = function(e) {
       DT::datatable(data.frame(Error = paste("Table error:", e$message)))
+    })
+  })
+
+  # ===========================================================================
+  # INTERIM REVIEWS — coach interim notes (coach_interim, from coach.dash)
+  # ===========================================================================
+
+  output$coach_interim_table <- DT::renderDT({
+    tryCatch({
+      ad <- app_data()
+      ci <- ad$all_forms$coach_interim
+      empty <- data.frame(Date = character(), Resident = character(), Coach = character(),
+                          Note = character(), `Follow up by` = character(),
+                          check.names = FALSE, stringsAsFactors = FALSE)
+      if (is.null(ci) || nrow(ci) == 0) {
+        return(DT::datatable(empty, rownames = FALSE,
+          options = list(dom = "t", language = list(emptyTable = "No coach interim notes yet."))))
+      }
+      rids <- intersect(unique(as.character(ci$record_id)),
+                        as.character(ad$residents$record_id))
+      rows <- purrr::map_dfr(rids, function(rid) {
+        th <- tryCatch(reviewkit::build_resident_thread(ad$all_forms, rid),
+                       error = function(e) NULL)
+        if (is.null(th) || nrow(th) == 0) return(NULL)
+        th <- th[th$source == "coach_interim", , drop = FALSE]
+        if (nrow(th) == 0) return(NULL)
+        nm <- ad$residents$full_name[as.character(ad$residents$record_id) == rid][1]
+        tibble::tibble(
+          date     = th$date,
+          Resident = nm,
+          Coach    = ifelse(is.na(th$author), "", th$author),
+          Note     = vapply(seq_len(nrow(th)), function(i) {
+            body <- paste(unlist(th$text[[i]]), collapse = "\n")
+            tags <- th$tags[[i]]
+            paste0(th$title[i],
+                   if (length(tags)) paste0(" [", paste(tags, collapse = ", "), "]") else "",
+                   if (nzchar(body)) paste0("\n", body) else "")
+          }, character(1)),
+          `Follow up by` = ifelse(is.na(th$followup), "", format(th$followup, "%b %d, %Y"))
+        )
+      })
+      if (nrow(rows) == 0) {
+        return(DT::datatable(empty, rownames = FALSE,
+          options = list(dom = "t", language = list(emptyTable = "No coach interim notes yet."))))
+      }
+      rows <- rows[order(rows$date, decreasing = TRUE, na.last = TRUE), ]
+      rows$Date <- ifelse(is.na(rows$date), "", format(rows$date, "%b %d, %Y"))
+      rows <- rows[, c("Date", "Resident", "Coach", "Note", "Follow up by")]
+      DT::datatable(rows, rownames = FALSE, selection = "none",
+        options = list(pageLength = 10, dom = "ftp", ordering = FALSE,
+                       columnDefs = list(list(targets = 3,
+                         createdCell = DT::JS("function(td){ td.style.whiteSpace = 'pre-wrap'; }")))))
+    }, error = function(e) {
+      message("[coach_interim_table] ", e$message)
+      DT::datatable(data.frame(Error = paste("Could not load coach interim notes:", e$message)))
     })
   })
 

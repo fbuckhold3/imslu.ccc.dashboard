@@ -116,7 +116,10 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
       res$current_period
     )
 
-    coach_complete <- nrow(coach_data) > 0
+    # Done = the coach finished the Evaluation & ILP form, i.e. wrote the
+    # Finalized ILP (coach_summary for Entering Residency). A row alone isn't
+    # enough: a Touch-base saved first writes to the same coach_rev instance.
+    coach_complete <- coach_review_done(coach_data)
 
     # Check second review completion
     second_data <- get_form_data_for_period(
@@ -127,6 +130,15 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
     )
 
     second_complete <- nrow(second_data) > 0
+
+    # Self-evaluation status for the period (see self_eval_status()).
+    self_eval_data <- get_form_data_for_period(
+      rdm_data$all_forms,
+      "s_eval",
+      res$record_id,
+      res$current_period
+    )
+    self_eval <- self_eval_status(self_eval_data)
 
     # Check CCC review completion
     ccc_data <- get_form_data_for_period(
@@ -168,6 +180,7 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
       expected_period = res$current_period,
       coach_name = coach_name,
       second_rev_name = second_rev_name,
+      self_eval = self_eval,
       coach_complete = coach_complete,
       second_complete = second_complete,
       ccc_complete = ccc_complete,
@@ -179,6 +192,53 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
     })
   })
 }
+
+#' Has the coach finished the review for the period?
+#'
+#' TRUE when the coach_rev row has a Finalized ILP (coach_ilp_final), or a
+#' summary (coach_summary, the Entering Residency takeaway). The gmed loader
+#' drops coach_rev_complete, so the Finalized ILP is the signal CCC can read.
+#' @param coach_data coach_rev rows for one resident and period
+#' @return Logical
+coach_review_done <- function(coach_data) {
+  if (!is.data.frame(coach_data) || nrow(coach_data) == 0) return(FALSE)
+  filled <- function(f) {
+    f %in% names(coach_data) &&
+      any(!is.na(coach_data[[f]]) & nzchar(trimws(as.character(coach_data[[f]]))))
+  }
+  filled("coach_ilp_final") || filled("coach_summary")
+}
+
+#' Self-evaluation status for one period
+#'
+#' Same rule as coach.dash's check_seval_complete(): submitted = the review
+#' snapshot (s_e_snapshot_json) is stored, which ind.dash writes at Submit.
+#' Self-evals dated before the gate launch (2026-11-25) with content count
+#' as submitted too.
+#' @param s_eval_data s_eval rows for one resident and period
+#' @return One of "Submitted", "Override", "In progress", "Not started".
+#'   "Override" = submitted with the data gate overridden.
+self_eval_status <- function(s_eval_data) {
+  if (!is.data.frame(s_eval_data) || nrow(s_eval_data) == 0) return("Not started")
+  has <- function(f) {
+    f %in% names(s_eval_data) &&
+      any(!is.na(s_eval_data[[f]]) & nzchar(trimws(as.character(s_eval_data[[f]]))))
+  }
+  override <- "s_e_gate_override" %in% names(s_eval_data) &&
+    any(as.character(s_eval_data$s_e_gate_override) %in% c("1", "Yes"))
+  if (has("s_e_snapshot_json")) return(if (override) "Override" else "Submitted")
+
+  pre_gate <- if ("s_e_date" %in% names(s_eval_data)) {
+    d <- suppressWarnings(as.Date(as.character(s_eval_data$s_e_date)))
+    any(!is.na(d) & d < SEVAL_GATE_LAUNCH)
+  } else FALSE
+  if (pre_gate && any(vapply(c("s_e_well", "s_e_plus", "s_e_delta"), has, logical(1))))
+    return("Submitted")
+  "In progress"
+}
+
+# First day self-evals were submitted through the ind.dash gate.
+SEVAL_GATE_LAUNCH <- as.Date("2026-11-25")
 
 #' Get resident milestone data for display
 #'
@@ -335,16 +395,18 @@ get_milestone_descriptions <- function(rdm_data, record_id, period_name) {
 
   # Extract self-evaluation descriptions
   if (nrow(self_data) > 0) {
-    desc_cols <- grep("_self_desc$", names(self_data), value = TRUE)
+    # rep_sbp1_self's description field is rep_sbp1_self_desc1 in REDCap
+    # (the only one of the 21 with the trailing 1), hence desc1?.
+    desc_cols <- grep("_self_desc1?$", names(self_data), value = TRUE)
 
     for (col in desc_cols) {
       if (!is.na(self_data[[col]][1]) && nchar(trimws(self_data[[col]][1])) > 0) {
         # Extract competency name (e.g., "rep_pc1_self_desc" -> "PC1")
-        competency <- toupper(gsub("rep_|_self_desc", "", col))
+        competency <- toupper(gsub("rep_|_self_desc1?$", "", col))
         # Get full competency name
         competency_full <- get_competency_full_name(competency)
         # Get the corresponding value field (e.g., "rep_pc1_self")
-        value_field <- gsub("_desc", "", col)
+        value_field <- sub("_desc1?$", "", col)
         score <- if (value_field %in% names(self_data)) {
           as.numeric(self_data[[value_field]][1])
         } else {
