@@ -108,8 +108,8 @@ interim_section_ui <- function() {
 
       /* ── Header ── */
       #tracker_ccc_review_table table.dataTable thead th {
-        background: linear-gradient(135deg, var(--roundsui-accent) 0%, var(--roundsui-accent) 100%) !important;
-        color: #ffffff !important;
+        background: var(--roundsui-accent) !important;
+        color: var(--roundsui-accent-ink, #FFFFFF) !important;
         font-size: 0.85rem !important;
         font-weight: 700 !important;
         letter-spacing: 0.06em !important;
@@ -124,33 +124,33 @@ interim_section_ui <- function() {
       #tracker_ccc_review_table table.dataTable tbody td {
         padding: 13px 18px !important;
         vertical-align: middle !important;
-        border-bottom: 1px solid #e8eef5 !important;
+        border-bottom: 1px solid var(--roundsui-border, #E2E5EC) !important;
         border-right: none !important;
         font-size: 0.95rem !important;
         line-height: 1.5;
-        color: #2d3748;
+        color: var(--roundsui-ink, #13161F);
       }
 
       /* ── Zebra rows ── */
-      #tracker_ccc_review_table table.dataTable tbody tr:nth-child(odd)  td { background-color: #ffffff !important; }
-      #tracker_ccc_review_table table.dataTable tbody tr:nth-child(even) td { background-color: #f4f8fd !important; }
+      #tracker_ccc_review_table table.dataTable tbody tr:nth-child(odd)  td { background-color: var(--roundsui-surface, #FFFFFF) !important; }
+      #tracker_ccc_review_table table.dataTable tbody tr:nth-child(even) td { background-color: var(--roundsui-surface-2, #FBFBFD) !important; }
 
       /* ── Hover ── */
       #tracker_ccc_review_table table.dataTable tbody tr:hover td {
-        background-color: #dbeafe !important;
+        background-color: var(--roundsui-accent-tint, #EAEFFC) !important;
         cursor: pointer;
         transition: background-color 0.15s ease;
       }
 
       /* ── Selected ── */
       #tracker_ccc_review_table table.dataTable tbody tr.selected td {
-        background-color: #bfdbfe !important;
+        background-color: var(--roundsui-accent-tint, #EAEFFC) !important;
       }
 
       /* ── Search / length controls ── */
       #tracker_ccc_review_table .dataTables_filter input,
       #tracker_ccc_review_table .dataTables_length select {
-        border: 1.5px solid #cbd5e0;
+        border: 1.5px solid var(--roundsui-border-strong, #CBD0DB);
         border-radius: 6px;
         padding: 6px 10px;
         font-size: 0.9rem;
@@ -176,7 +176,7 @@ interim_section_ui <- function() {
     roundsui::roundsui_card(
       title = "CCC Review Records",
       tags$p(
-        style = "font-size:0.9rem; color:#6c757d; margin-bottom:14px;",
+        style = "font-size:0.9rem; color:var(--roundsui-ink-muted, #5B6472); margin-bottom:14px;",
         tags$i(class = "bi bi-cursor-fill me-1", style = "color:var(--roundsui-accent);"),
         "Click a resident to log a new interim review."
       ),
@@ -575,7 +575,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
                 div(
                   style = paste(
-                    "background: #f8fafc;",
+                    "background: var(--roundsui-surface-2, #FBFBFD);",
                     "border: 1px solid var(--roundsui-border);",
                     "border-left: 4px solid var(--roundsui-accent);",
                     "border-radius: 4px;",
@@ -597,7 +597,7 @@ create_server <- function(initial_data, server_state = NULL) {
                 div(
                   tags$label(
                     "Access Code",
-                    style = "font-size:0.82rem; font-weight:600; color:#2d3748; margin-bottom:6px; display:block;"
+                    style = "font-size:0.82rem; font-weight:600; color:var(--roundsui-ink, #13161F); margin-bottom:6px; display:block;"
                   ),
                   passwordInput(
                     inputId     = "access_code",
@@ -825,7 +825,7 @@ create_server <- function(initial_data, server_state = NULL) {
   .mk_filter_btn <- function(id, label, current_val, btn_val) {
     active <- identical(current_val, btn_val)
     actionButton(id, label,
-      class = if (active) "btn btn-success btn-sm" else "btn btn-outline-secondary btn-sm",
+      class = if (active) "btn btn-primary btn-sm" else "btn btn-outline-secondary btn-sm",
       style = "margin: 3px 5px 3px 0;"
     )
   }
@@ -1079,15 +1079,15 @@ create_server <- function(initial_data, server_state = NULL) {
       ) %>%
       DT::formatStyle(
         'Coach Status',
-        color = DT::styleEqual(c("✓", "✗"), c('#28a745', '#dc2626'))
+        color = DT::styleEqual(c("✓", "✗"), c('var(--roundsui-success, #16A34A)', 'var(--roundsui-danger, #D33A2C)'))
       ) %>%
       DT::formatStyle(
         'Second Status',
-        color = DT::styleEqual(c("✓", "✗"), c('#28a745', '#dc2626'))
+        color = DT::styleEqual(c("✓", "✗"), c('var(--roundsui-success, #16A34A)', 'var(--roundsui-danger, #D33A2C)'))
       ) %>%
       DT::formatStyle(
         'CCC',
-        color = DT::styleEqual(c("✓", "✗"), c('#28a745', '#dc2626'))
+        color = DT::styleEqual(c("✓", "✗"), c('var(--roundsui-success, #16A34A)', 'var(--roundsui-danger, #D33A2C)'))
       )
     }, error = function(e) {
       message("[ResidentTable] render error: ", e$message)
@@ -1346,7 +1346,7 @@ create_server <- function(initial_data, server_state = NULL) {
           xaxis = list(visible = FALSE), yaxis = list(visible = FALSE),
           annotations = list(list(
             x = 0.5, y = 0.5, xref = "paper", yref = "paper",
-            text = msg, showarrow = FALSE, font = list(size = 14, color = "#6c757d")
+            text = msg, showarrow = FALSE, font = list(size = 14, color = "#5B6472")
           ))
         )
     }
@@ -1391,37 +1391,37 @@ create_server <- function(initial_data, server_state = NULL) {
         type   = "scatter",
         mode   = "lines+markers",
         name   = sel_mile,
-        line   = list(color = "#0f8a94", width = 2.5),
-        marker = list(color = "#0f8a94", size = 9)
+        line   = list(color = "#3355D8", width = 2.5),
+        marker = list(color = "#3355D8", size = 9)
       ) %>%
       plotly::add_segments(
         x = period_order[1], xend = tail(period_order, 1),
         y = 7, yend = 7,
-        line = list(dash = "dot", color = "#e67e22", width = 2),
+        line = list(dash = "dot", color = "#5B6472", width = 2),
         name = "Graduation Target (Level 7)",
         showlegend = TRUE
       ) %>%
       plotly::layout(
         title  = list(
           text = sprintf("%s — %s", sel_mile, res_name),
-          font = list(size = 13, color = "#2d3748")
+          font = list(size = 13, color = "var(--roundsui-ink, #13161F)")
         ),
         xaxis  = list(
           title         = "",
           categoryorder = "array",
           categoryarray = period_order,
           tickangle     = -20,
-          gridcolor     = "#e9ecef"
+          gridcolor     = "#E2E5EC"
         ),
         yaxis  = list(
           title     = "Score (1–9)",
           range     = c(0, 9),
           dtick     = 1,
-          gridcolor = "#e9ecef"
+          gridcolor = "#E2E5EC"
         ),
         legend        = list(orientation = "h", x = 0, y = -0.25, font = list(size = 11)),
-        paper_bgcolor = "#ffffff",
-        plot_bgcolor  = "#f8f9fa",
+        paper_bgcolor = "#FFFFFF",
+        plot_bgcolor  = "#FFFFFF",
         margin        = list(l = 50, r = 20, t = 45, b = 80),
         font          = list(family = "Inter, sans-serif", size = 12)
       )
@@ -1467,7 +1467,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
     div(
       class = "alert alert-secondary",
-      style = "border-left: 4px solid #6c757d; padding: 10px 14px; margin-bottom: 14px;",
+      style = "border:1px solid var(--roundsui-border, #E2E5EC); background:var(--roundsui-surface-2, #FBFBFD); padding: 10px 14px; margin-bottom: 14px;",
       tags$small(
         class = "text-muted d-block",
         style = "font-size:0.78rem; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;",
@@ -2197,7 +2197,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
     div(
       class = "alert alert-secondary",
-      style = "border-left:4px solid #6c757d; padding:8px 12px; margin-top:8px; margin-bottom:0;",
+      style = "border:1px solid var(--roundsui-border, #E2E5EC); background:var(--roundsui-surface-2, #FBFBFD); padding:8px 12px; margin-top:8px; margin-bottom:0;",
       tags$small(class = "text-muted d-block",
                  style = "font-size:0.76rem; text-transform:uppercase; letter-spacing:0.05em;",
                  sprintf("Previous Coach Review — %s", prev_period_name)),
@@ -2237,7 +2237,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
     div(
       class = "alert alert-secondary",
-      style = "border-left:4px solid #6c757d; padding:8px 12px; margin-top:8px; margin-bottom:0;",
+      style = "border:1px solid var(--roundsui-border, #E2E5EC); background:var(--roundsui-surface-2, #FBFBFD); padding:8px 12px; margin-top:8px; margin-bottom:0;",
       tags$small(class = "text-muted d-block",
                  style = "font-size:0.76rem; text-transform:uppercase; letter-spacing:0.05em;",
                  sprintf("Previous CCC ILP — %s", prev_period_name)),
@@ -2329,7 +2329,7 @@ create_server <- function(initial_data, server_state = NULL) {
         img_file  <- paste0("milestones/", tolower(code), ".png")
         tags$tr(
           tags$td(
-            style = "font-size:0.84rem; padding:2px 8px; vertical-align:middle; color:#333;",
+            style = "font-size:0.84rem; padding:2px 8px; vertical-align:middle; color:var(--roundsui-ink, #13161F);",
             full_name
           ),
           tags$td(
@@ -2359,7 +2359,7 @@ create_server <- function(initial_data, server_state = NULL) {
         tags$tr(
           tags$td(
             colspan = "2",
-            style   = "padding:6px 8px 2px; background:#f8f9fa; border-top:1px solid #dee2e6;",
+            style   = "padding:6px 8px 2px; background:var(--roundsui-surface-2, #FBFBFD); border-top:1px solid var(--roundsui-border, #E2E5EC);",
             tags$span(
               style = "font-size:0.78rem; font-weight:700; text-transform:uppercase;
                        letter-spacing:0.05em; color:var(--roundsui-accent);",
@@ -2603,9 +2603,9 @@ create_server <- function(initial_data, server_state = NULL) {
       traces[[length(traces) + 1]] <- list(
         type = "scatterpolar", mode = "lines+markers",
         r = r_ex, theta = theta, fill = "toself", name = "Current",
-        fillcolor = "rgba(108,117,125,0.15)",
-        line = list(color = "#6c757d", width = 1.5),
-        marker = list(color = "#6c757d", size = 4)
+        fillcolor = "rgba(137,145,160,0.15)",
+        line = list(color = "#8991A0", width = 1.5),
+        marker = list(color = "#8991A0", size = 4)
       )
     }
     if (has_new) {
@@ -2616,9 +2616,9 @@ create_server <- function(initial_data, server_state = NULL) {
       traces[[length(traces) + 1]] <- list(
         type = "scatterpolar", mode = "lines+markers",
         r = r_new, theta = theta, fill = "toself", name = "Updated",
-        fillcolor = "rgba(0,61,92,0.2)",
-        line = list(color = "#0c5860", width = 2),
-        marker = list(color = "#0c5860", size = 5)
+        fillcolor = "rgba(51,85,216,0.18)",
+        line = list(color = "#3355D8", width = 2),
+        marker = list(color = "#3355D8", size = 5)
       )
     }
 
@@ -3366,7 +3366,7 @@ create_server <- function(initial_data, server_state = NULL) {
       if (is.null(value) || nchar(trimws(value)) == 0) return(NULL)
       tags$tr(
         tags$td(tags$strong(label),
-                style = "width:28%; color:#6c757d; vertical-align:top;
+                style = "width:28%; color:var(--roundsui-ink-muted, #5B6472); vertical-align:top;
                          font-size:0.95rem; padding:8px 14px; white-space:nowrap;"),
         tags$td(value,
                 style = "vertical-align:top; font-size:0.875rem; padding:7px 12px;
@@ -3396,7 +3396,7 @@ create_server <- function(initial_data, server_state = NULL) {
         if (ctx$ccc_concern == "Yes" || nchar(ctx$ccc_issues) > 0)
           tags$tr(
             tags$td(tags$strong(concern_label),
-                    style = "width:28%; color:#6c757d; vertical-align:top;
+                    style = "width:28%; color:var(--roundsui-ink-muted, #5B6472); vertical-align:top;
                              font-size:0.95rem; padding:8px 14px;"),
             tags$td(concern_display,
                     style = "vertical-align:top; padding:7px 12px;")
@@ -3595,11 +3595,11 @@ create_server <- function(initial_data, server_state = NULL) {
       r         = r_vals,
       theta     = th_vals,
       fill      = "toself",
-      fillcolor = "rgba(0,48,135,0.28)",
-      line      = list(color = "#003087", width = 2.5),
+      fillcolor = "rgba(51,85,216,0.22)",
+      line      = list(color = "#3355D8", width = 2.5),
       mode      = "lines+markers",
-      marker    = list(color = "#003087", size = 7,
-                       line = list(color = "#ffffff", width = 1.5)),
+      marker    = list(color = "#3355D8", size = 7,
+                       line = list(color = "#FFFFFF", width = 1.5)),
       name      = "Score",
       text      = text_vals,
       hoverinfo = "text"
@@ -3610,22 +3610,22 @@ create_server <- function(initial_data, server_state = NULL) {
           x         = 0.5, y = -0.08,
           xref      = "paper", yref = "paper",
           showarrow = FALSE,
-          font      = list(size = 13, color = "#6c757d")
+          font      = list(size = 13, color = "#5B6472")
         )),
         polar = list(
-          bgcolor    = "#ffffff",
+          bgcolor    = "#FFFFFF",
           radialaxis = list(
             visible  = TRUE,
             range    = c(0, 9),
             dtick    = 1,
-            tickfont = list(size = 12, color = "#2d3748"),
-            gridcolor = "#c7d2da"
+            tickfont = list(size = 12, color = "var(--roundsui-ink, #13161F)"),
+            gridcolor = "#E2E5EC"
           ),
           angularaxis = list(
-            tickfont = list(size = 13, color = "#1a202c")
+            tickfont = list(size = 13, color = "#13161F")
           )
         ),
-        paper_bgcolor = "#ffffff",
+        paper_bgcolor = "#FFFFFF",
         showlegend    = FALSE,
         font          = list(family = "Inter, sans-serif"),
         margin        = list(l = 40, r = 40, t = 30, b = 50)
@@ -4094,12 +4094,12 @@ create_server <- function(initial_data, server_state = NULL) {
     ) %>%
       DT::formatStyle("Type",
         backgroundColor = DT::styleEqual(c("Interim", "Scheduled"),
-                                         c("#ede7f6", "transparent")),
+                                         c("var(--roundsui-warning-tint, #FBF0DF)", "transparent")),
         color           = DT::styleEqual(c("Interim", "Scheduled"),
-                                         c("#4a1d8e", "inherit"))
+                                         c("var(--roundsui-warning, #C2760A)", "inherit"))
       ) %>%
       DT::formatStyle("Concern",
-        color      = DT::styleEqual(c("Yes", "—"), c("#dc2626", "#adb5bd")),
+        color      = DT::styleEqual(c("Yes", "—"), c("var(--roundsui-danger, #D33A2C)", "var(--roundsui-ink-faint, #8991A0)")),
         fontWeight = DT::styleEqual(c("Yes", "—"), c("bold", "normal"))
       )
   })
@@ -4199,9 +4199,9 @@ create_server <- function(initial_data, server_state = NULL) {
         as.character(row$ccc_date) else "—"
 
       type_val <- if (!is.na(row$ccc_rev_type) && row$ccc_rev_type == "2")
-        tags$span(class = "badge", style = "background:#6f42c1; color:#fff;", "Interim")
+        tags$span(class = "badge", style = "background:var(--roundsui-warning-tint, #FBF0DF); color:var(--roundsui-warning, #C2760A);", "Interim")
       else
-        tags$span(class = "badge", style = "background:#0d6efd; color:#fff;", "Scheduled")
+        tags$span(class = "badge", style = "background:var(--roundsui-accent-tint, #EAEFFC); color:var(--roundsui-accent, #3355D8);", "Scheduled")
 
       status_labels <- c()
       for (sc in status_cols_p) {
@@ -4221,7 +4221,7 @@ create_server <- function(initial_data, server_state = NULL) {
         tags$td(date_val,   style = "white-space:nowrap; width:100px;"),
         tags$td(type_val,   style = "white-space:nowrap; width:90px;"),
         tags$td(status_val, style = "width:140px;"),
-        tags$td(notes_val,  style = "font-size:0.9rem; color:#374151;")
+        tags$td(notes_val,  style = "font-size:0.9rem; color:var(--roundsui-ink, #13161F);")
       )
     })
 
@@ -4498,19 +4498,19 @@ create_server <- function(initial_data, server_state = NULL) {
       DT::formatStyle("Resident",
         fontWeight = "700", fontSize = "1.0rem") %>%
       DT::formatStyle("Last Review Date",
-        fontWeight = "500", fontSize = "0.97rem", color = "#2d3748") %>%
+        fontWeight = "500", fontSize = "0.97rem", color = "var(--roundsui-ink, #13161F)") %>%
       DT::formatStyle("Last Review",
-        fontWeight = "600", color = "#2d3748") %>%
+        fontWeight = "600", color = "var(--roundsui-ink, #13161F)") %>%
       DT::formatStyle("Status",
         backgroundColor = DT::styleEqual(
           c("Initiation", "Ongoing",  "Resolved", "Recurring"),
-          c("#fff3cd",    "#cff4fc",  "#d1e7dd",  "#f8d7da"),
+          c("var(--roundsui-warning-tint, #FBF0DF)", "var(--roundsui-accent-tint, #EAEFFC)", "var(--roundsui-success-tint, #E7F6EC)", "var(--roundsui-danger-tint, #FBEAE8)"),
           default = ""
         ),
         color = DT::styleEqual(
           c("Initiation", "Ongoing",  "Resolved", "Recurring"),
-          c("#7a5c00",    "#0a4a5e",  "#0f5132",  "#842029"),
-          default = "#495057"
+          c("var(--roundsui-warning, #C2760A)", "var(--roundsui-accent, #3355D8)", "var(--roundsui-success, #16A34A)", "var(--roundsui-danger, #D33A2C)"),
+          default = "var(--roundsui-ink-muted, #5B6472)"
         ),
         fontWeight = "600",
         borderRadius = "20px",
@@ -4522,7 +4522,7 @@ create_server <- function(initial_data, server_state = NULL) {
       DT::formatStyle("Person",
         fontSize = "0.95rem", color = "var(--roundsui-ink-muted)") %>%
       DT::formatStyle("Competency",
-        fontSize = "0.88rem", color = "#6f42c1", fontStyle = "italic") %>%
+        fontSize = "0.88rem", color = "var(--roundsui-ink-muted, #5B6472)", fontStyle = "italic") %>%
       DT::formatStyle("PGY",
         fontWeight = "600", fontSize = "0.95rem", color = "var(--roundsui-accent)")
     }, error = function(e) {
@@ -4632,18 +4632,18 @@ create_server <- function(initial_data, server_state = NULL) {
     message("MODAL[4] past nrow=", nrow(past))
     history_table_ui <- if (nrow(past) == 0) {
       div(
-        style = "color:#6c757d; font-size:0.85rem; padding:8px 0;",
+        style = "color:var(--roundsui-ink-muted, #5B6472); font-size:0.85rem; padding:8px 0;",
         tags$i(class = "bi bi-clock-history me-1"),
         "No prior CCC records for this resident."
       )
     } else {
       th_style <- paste0(
-        "font-size:0.75rem; font-weight:700; color:#6c757d; text-transform:uppercase;",
-        "letter-spacing:0.05em; padding:6px 10px; border-bottom:2px solid #dee2e6;",
-        "white-space:nowrap; background:#f8f9fa; position:sticky; top:0;"
+        "font-size:0.75rem; font-weight:700; color:var(--roundsui-ink-muted, #5B6472); text-transform:uppercase;",
+        "letter-spacing:0.05em; padding:6px 10px; border-bottom:2px solid var(--roundsui-border, #E2E5EC);",
+        "white-space:nowrap; background:var(--roundsui-surface-2, #FBFBFD); position:sticky; top:0;"
       )
-      td_style <- "font-size:0.85rem; color:#2d3748; padding:6px 10px; vertical-align:top; border-bottom:1px solid #f0f4f8;"
-      td_meta  <- paste0(td_style, " white-space:nowrap; color:#6c757d;")
+      td_style <- "font-size:0.85rem; color:var(--roundsui-ink, #13161F); padding:6px 10px; vertical-align:top; border-bottom:1px solid var(--roundsui-border, #E2E5EC);"
+      td_meta  <- paste0(td_style, " white-space:nowrap; color:var(--roundsui-ink-muted, #5B6472);")
 
       header_row <- tags$tr(
         tags$th(style = th_style, "Date"),
@@ -4704,7 +4704,7 @@ create_server <- function(initial_data, server_state = NULL) {
       })
 
       div(
-        style = "max-height:260px; overflow-y:auto; border:1px solid #dee2e6; border-radius:4px;",
+        style = "max-height:260px; overflow-y:auto; border:1px solid var(--roundsui-border, #E2E5EC); border-radius:4px;",
         tags$table(
           style = "width:100%; border-collapse:collapse;",
           tags$thead(header_row),
@@ -4737,7 +4737,7 @@ create_server <- function(initial_data, server_state = NULL) {
         style  = paste0(
           "display:flex; align-items:center; justify-content:center; gap:7px;",
           "padding:9px 16px; border-radius:7px; font-size:0.88rem; font-weight:600;",
-          "color:var(--roundsui-accent); background:#e6f4f5; border:1.5px solid #8ecdd3;",
+          "color:var(--roundsui-accent); background:var(--roundsui-accent-tint, #EAEFFC); border:1.5px solid var(--roundsui-accent, #3355D8);",
           "text-decoration:none; white-space:nowrap; transition:background 0.15s;"
         ),
         tags$i(class = "bi bi-journal-medical", style = "font-size:1rem;"),
@@ -4750,7 +4750,7 @@ create_server <- function(initial_data, server_state = NULL) {
         style  = paste0(
           "display:flex; align-items:center; justify-content:center; gap:7px;",
           "padding:9px 16px; border-radius:7px; font-size:0.88rem; font-weight:700;",
-          "color:#ffffff; background:linear-gradient(135deg,var(--roundsui-accent) 0%,var(--roundsui-accent) 100%);",
+          "color:var(--roundsui-accent-ink, #FFFFFF); background:var(--roundsui-accent);",
           "border:none; text-decoration:none; white-space:nowrap;",
           "box-shadow:0 2px 8px rgba(15,138,148,0.35); transition:opacity 0.15s;"
         ),
@@ -4788,13 +4788,13 @@ create_server <- function(initial_data, server_state = NULL) {
           )
         } else {
           div(style = "display:flex; align-items:center; gap:12px;",
-              div(style = "font-size:0.88rem; color:#6c757d; font-style:italic;",
+              div(style = "font-size:0.88rem; color:var(--roundsui-ink-muted, #5B6472); font-style:italic;",
                   "No ITE data on file."),
               quick_links_ui)
         }
       } else {
         div(style = "display:flex; align-items:center; gap:12px;",
-            div(style = "font-size:0.88rem; color:#6c757d; font-style:italic;",
+            div(style = "font-size:0.88rem; color:var(--roundsui-ink-muted, #5B6472); font-style:italic;",
                 "No ITE data on file."),
             quick_links_ui)
       }
@@ -4829,7 +4829,7 @@ create_server <- function(initial_data, server_state = NULL) {
                style = "color:rgba(255,255,255,0.9); font-size:1.4rem;"),
         div(
           tags$span(res_name,
-                    style = "font-weight:700; font-size:1.2rem; color:#ffffff; display:block;"),
+                    style = "font-weight:700; font-size:1.2rem; color:var(--roundsui-accent-ink, #FFFFFF); display:block;"),
           tags$span("New Interim Review",
                     style = "font-size:0.8rem; color:rgba(255,255,255,0.7); font-weight:400;")
         )
@@ -4844,7 +4844,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
       # ── History table ─────────────────────────────────────────────────────
       tags$p(
-        style = "font-size:0.78rem; font-weight:700; color:#6c757d;
+        style = "font-size:0.78rem; font-weight:700; color:var(--roundsui-ink-muted, #5B6472);
                  text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;",
         tags$i(class = "bi bi-clock-history me-1"), "Prior CCC Notes"
       ),
@@ -4857,7 +4857,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
       # ── New entry form ────────────────────────────────────────────────────
       tags$p(
-        style = "font-size:0.78rem; font-weight:700; color:#6c757d;
+        style = "font-size:0.78rem; font-weight:700; color:var(--roundsui-ink-muted, #5B6472);
                  text-transform:uppercase; letter-spacing:0.06em; margin-bottom:12px;",
         "New Interim Entry"
       ),
@@ -4876,7 +4876,7 @@ create_server <- function(initial_data, server_state = NULL) {
       conditionalPanel(
         condition = "input.interim_action_needed == true",
         div(
-          style = "background:#f8f9fa; border:1px solid #dee2e6; border-radius:6px;
+          style = "background:var(--roundsui-surface-2, #FBFBFD); border:1px solid var(--roundsui-border, #E2E5EC); border-radius:6px;
                    padding:14px 16px; margin-top:8px; margin-bottom:12px;",
 
           checkboxGroupInput("interim_status", "Action Status:",
@@ -4913,7 +4913,7 @@ create_server <- function(initial_data, server_state = NULL) {
       conditionalPanel(
         condition = "input.interim_concern == true",
         div(
-          style = "background:#fff5f5; border:1px solid #fed7d7; border-radius:6px;
+          style = "background:var(--roundsui-danger-tint, #FBEAE8); border:1px solid var(--roundsui-danger, #D33A2C); border-radius:6px;
                    padding:14px 16px; margin-top:8px;",
 
           if (length(competency_choices) > 0)
@@ -5021,10 +5021,10 @@ create_server <- function(initial_data, server_state = NULL) {
           xref      = "paper", yref = "paper",
           x = 0.5,  y = 0.5,
           showarrow = FALSE,
-          font      = list(size = 15, color = "#6b7280")
+          font      = list(size = 15, color = "#5B6472")
         )),
-        paper_bgcolor = "#ffffff",
-        plot_bgcolor  = "#fafafa"
+        paper_bgcolor = "#FFFFFF",
+        plot_bgcolor  = "#FFFFFF"
       )
   }
 
@@ -5196,9 +5196,9 @@ create_server <- function(initial_data, server_state = NULL) {
         boxpoints = box_pts,
         jitter    = 0.35,
         pointpos  = 0,
-        marker    = list(color = "rgba(0,48,135,0.80)", size = 5),
-        line      = list(color = "#003087", width = 2),
-        fillcolor = "rgba(0,48,135,0.38)",
+        marker    = list(color = "rgba(51,85,216,0.80)", size = 5),
+        line      = list(color = "#3355D8", width = 2),
+        fillcolor = "rgba(51,85,216,0.25)",
         name      = "All residents"
       )
     }
@@ -5208,29 +5208,29 @@ create_server <- function(initial_data, server_state = NULL) {
       plotly::add_lines(
         x       = period_order,
         y       = rep(4, length(period_order)),
-        line    = list(color = "#dc2626", width = 2.5, dash = "dash"),
+        line    = list(color = "#5B6472", width = 2.5, dash = "dash"),
         name    = "Level 4 Target",
         inherit = FALSE,
         showlegend = TRUE
       ) %>%
       plotly::layout(
-        title  = list(text = plot_title, font = list(size = 16, color = "#1a202c")),
+        title  = list(text = plot_title, font = list(size = 16, color = "#13161F")),
         xaxis  = list(
-          title         = list(text = "Review Period", font = list(size = 15, color = "#1a202c")),
+          title         = list(text = "Review Period", font = list(size = 15, color = "#13161F")),
           categoryorder = "array",
           categoryarray = period_order,
-          tickfont      = list(size = 15, color = "#1a202c"),
-          gridcolor     = "#c7d2da",
-          linecolor     = "#cbd5e0",
+          tickfont      = list(size = 15, color = "#13161F"),
+          gridcolor     = "#E2E5EC",
+          linecolor     = "#CBD0DB",
           linewidth     = 1
         ),
         yaxis  = list(
-          title     = list(text = "Milestone Score (1–9)", font = list(size = 15, color = "#1a202c")),
+          title     = list(text = "Milestone Score (1–9)", font = list(size = 15, color = "#13161F")),
           range     = c(0.5, 9.5),
           dtick     = 1,
-          tickfont  = list(size = 13, color = "#2d3748"),
-          gridcolor = "#e2e8f0",
-          linecolor = "#cbd5e0",
+          tickfont  = list(size = 13, color = "var(--roundsui-ink, #13161F)"),
+          gridcolor = "#E2E5EC",
+          linecolor = "#CBD0DB",
           linewidth = 1
         ),
         legend = list(
@@ -5241,8 +5241,8 @@ create_server <- function(initial_data, server_state = NULL) {
           x           = 1,
           font        = list(size = 13)
         ),
-        plot_bgcolor  = "#ffffff",
-        paper_bgcolor = "#ffffff",
+        plot_bgcolor  = "#FFFFFF",
+        paper_bgcolor = "#FFFFFF",
         font          = list(family = "Inter, sans-serif", size = 14),
         margin        = list(l = 65, r = 20, t = 55, b = 80)
       )
@@ -5350,7 +5350,7 @@ create_server <- function(initial_data, server_state = NULL) {
           y         = prog_summ$med,
           type      = "scatter",
           mode      = "lines",
-          line      = list(color = "#475569", width = 2.5, dash = "dot"),
+          line      = list(color = "#8991A0", width = 2.5, dash = "dot"),
           name      = "Program Median",
           text      = paste0("Period: ", x_prog,
                              "<br>Program Median: ", round(prog_summ$med, 2),
@@ -5367,7 +5367,7 @@ create_server <- function(initial_data, server_state = NULL) {
         arrange(period_num)
       if (nrow(ms_data) == 0) next
 
-      col   <- if (ms %in% names(ms_palette)) ms_palette[[ms]] else "#444444"
+      col   <- if (ms %in% names(ms_palette)) ms_palette[[ms]] else "#5B6472"
       x_ms  <- as.character(ms_data$prog_mile_period)
       label <- get_competency_full_name(ms)
 
@@ -5380,7 +5380,7 @@ create_server <- function(initial_data, server_state = NULL) {
           name      = label,
           line      = list(color = col, width = 3),
           marker    = list(color = col, size = 10,
-                           line = list(color = "#ffffff", width = 2)),
+                           line = list(color = "#FFFFFF", width = 2)),
           text      = paste0(label,
                              "<br>Period: ", x_ms,
                              "<br>Score: ", ms_data$score),
@@ -5397,7 +5397,7 @@ create_server <- function(initial_data, server_state = NULL) {
           y         = rep(4, length(x_prog)),
           type      = "scatter",
           mode      = "lines",
-          line      = list(color = "#dc2626", width = 2.5, dash = "dash"),
+          line      = list(color = "#5B6472", width = 2.5, dash = "dash"),
           name      = "Level 4 Target",
           showlegend = TRUE,
           hoverinfo  = "skip"
@@ -5410,24 +5410,24 @@ create_server <- function(initial_data, server_state = NULL) {
     p %>% plotly::layout(
       title  = list(
         text = paste0(res_name, " — Milestone Trajectory", cat_label),
-        font = list(size = 16, color = "#1a202c")
+        font = list(size = 16, color = "#13161F")
       ),
       xaxis  = list(
-        title         = list(text = "Review Period", font = list(size = 15, color = "#1a202c")),
+        title         = list(text = "Review Period", font = list(size = 15, color = "#13161F")),
         categoryorder = "array",
         categoryarray = period_order,
-        tickfont      = list(size = 13, color = "#2d3748"),
-        gridcolor     = "#e2e8f0",
-        linecolor     = "#cbd5e0",
+        tickfont      = list(size = 13, color = "var(--roundsui-ink, #13161F)"),
+        gridcolor     = "#E2E5EC",
+        linecolor     = "#CBD0DB",
         linewidth     = 1
       ),
       yaxis  = list(
-        title     = list(text = "Milestone Score (1–9)", font = list(size = 15, color = "#1a202c")),
+        title     = list(text = "Milestone Score (1–9)", font = list(size = 15, color = "#13161F")),
         range     = c(0.5, 9.5),
         dtick     = 1,
-        tickfont  = list(size = 15, color = "#1a202c"),
-        gridcolor = "#c7d2da",
-        linecolor = "#cbd5e0",
+        tickfont  = list(size = 15, color = "#13161F"),
+        gridcolor = "#E2E5EC",
+        linecolor = "#CBD0DB",
         linewidth = 1
       ),
       legend = list(
@@ -5435,10 +5435,10 @@ create_server <- function(initial_data, server_state = NULL) {
         x           = 1.02,
         y           = 1,
         xanchor     = "left",
-        font        = list(size = 13, color = "#1a202c")
+        font        = list(size = 13, color = "#13161F")
       ),
-      plot_bgcolor  = "#ffffff",
-      paper_bgcolor = "#ffffff",
+      plot_bgcolor  = "#FFFFFF",
+      paper_bgcolor = "#FFFFFF",
       font          = list(family = "Inter, sans-serif", size = 14),
       margin        = list(l = 65, r = 190, t = 65, b = 80)
     )

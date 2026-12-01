@@ -61,7 +61,6 @@ ccc_coach_review_ui <- function(coach_row, cur_ilp, prev_ilp, data_dict = NULL) 
         if (have_new) div(
           style = paste("margin-top:-1.5rem; padding:10px 14px;",
                         "border:1px solid var(--roundsui-border); border-top:none;",
-                        "border-left:4px solid var(--roundsui-accent);",
                         "border-radius:0 0 8px 8px; background:var(--roundsui-surface);"),
           tags$strong(paste0("Coach note on the ", .CCC_GOAL_TAGS[[dom]], " goal: ")),
           if (nzchar(note)) div(style = "white-space:pre-wrap;", note)
@@ -99,7 +98,7 @@ ccc_coach_review_ui <- function(coach_row, cur_ilp, prev_ilp, data_dict = NULL) 
       div(class = "text-muted fst-italic mb-2", icon("info-circle"), " No coach review saved for this period yet.")
     else tagList(
       div(class = "mb-3 p-3",
-          style = "background:var(--roundsui-surface-2); border-left:4px solid var(--roundsui-accent); border-radius:6px;",
+          style = "background:var(--roundsui-surface-2); border:1px solid var(--roundsui-border); border-radius:6px;",
           div(style = muted, "Coach's Finalized ILP"),
           if (nzchar(ilp_final)) div(style = "white-space:pre-wrap; font-size:0.95rem; margin-top:4px;", ilp_final)
           else tags$em(class = "text-muted", "Not written yet.")),
