@@ -70,10 +70,23 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
     ))
   }
 
+  # Look up once, not per resident: name choices, and each form split by resident
+  dict <- rdm_data$data_dict
+  coach_choices  <- if (!is.null(dict) && "coach" %in% dict$field_name)
+    get_field_choices(dict, "coach") else NULL
+  second_choices <- if (!is.null(dict) && "second_rev" %in% dict$field_name)
+    get_field_choices(dict, "second_rev") else NULL
+  review_forms <- c("coach_rev", "second_review", "ccc_review")
+  forms_by_resident <- lapply(stats::setNames(review_forms, review_forms), function(f) {
+    d <- rdm_data$all_forms[[f]]
+    if (is.null(d) || nrow(d) == 0) list() else split(d, as.character(d$record_id))
+  })
+
   # Check completion status for each resident
   purrr::map_dfr(1:nrow(residents_for_review), function(i) {
     tryCatch({
     res <- residents_for_review[i, ]
+    res_forms <- lapply(forms_by_resident, function(x) x[[as.character(res$record_id)]])
 
     # Get coach and second reviewer names from residents data
     coach_name <- if ("coach" %in% names(res) && !is.na(res$coach)) {
@@ -89,28 +102,18 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
     }
 
     # Translate coach name if it's a code
-    if (!is.na(coach_name) && !is.null(rdm_data$data_dict)) {
-      if ("coach" %in% rdm_data$data_dict$field_name) {
-        choices <- get_field_choices(rdm_data$data_dict, "coach")
-        if (length(choices) > 0 && coach_name %in% names(choices)) {
-          coach_name <- as.character(choices[coach_name])
-        }
-      }
+    if (!is.na(coach_name) && coach_name %in% names(coach_choices)) {
+      coach_name <- as.character(coach_choices[coach_name])
     }
 
     # Translate second reviewer name if it's a code
-    if (!is.na(second_rev_name) && !is.null(rdm_data$data_dict)) {
-      if ("second_rev" %in% rdm_data$data_dict$field_name) {
-        choices <- get_field_choices(rdm_data$data_dict, "second_rev")
-        if (length(choices) > 0 && second_rev_name %in% names(choices)) {
-          second_rev_name <- as.character(choices[second_rev_name])
-        }
-      }
+    if (!is.na(second_rev_name) && second_rev_name %in% names(second_choices)) {
+      second_rev_name <- as.character(second_choices[second_rev_name])
     }
 
     # Check coach review completion
     coach_data <- get_form_data_for_period(
-      rdm_data$all_forms,
+      res_forms,
       "coach_rev",
       res$record_id,
       res$current_period
@@ -120,7 +123,7 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
 
     # Check second review completion
     second_data <- get_form_data_for_period(
-      rdm_data$all_forms,
+      res_forms,
       "second_review",
       res$record_id,
       res$current_period
@@ -130,7 +133,7 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
 
     # Check CCC review completion
     ccc_data <- get_form_data_for_period(
-      rdm_data$all_forms,
+      res_forms,
       "ccc_review",
       res$record_id,
       res$current_period
@@ -738,6 +741,147 @@ get_ccc_review_all <- function(rdm_data) {
   }
 
   result
+}
+
+#' Residents who need follow-up or had a recent interim meeting
+#'
+#' Top list on the Interim Reviews page. A resident is listed when any of these
+#' holds:
+#'   - their latest CCC review has follow-up notes or an action, and its status
+#'     is not Resolved
+#'   - an interim meeting in the last \code{days} days: interim ccc_review, ad hoc
+#'     coach_rev (period Interim), or coach_interim from the coach app
+#'   - a coach_interim note flagged for the CCC, or with a follow-up date, dated
+#'     on or after their last scheduled CCC review
+#' Semi-annual coach reviews are left out on purpose; every resident has one.
+#'
+#' @param rdm_data List containing all data
+#' @param days How far back an interim meeting counts as recent
+#' @param today Date to measure from
+#' @return Tibble: record_id, Resident, PGY, Why listed, Latest, Details, Person;
+#'   newest first, zero rows when nobody qualifies
+get_interim_attention <- function(rdm_data, days = 90, today = Sys.Date()) {
+  forms  <- rdm_data$all_forms
+  cutoff <- today - days
+
+  # Rows of one form as character columns, blanks as "", missing columns added
+  form_rows <- function(form, cols) {
+    d <- forms[[form]]
+    if (is.null(d) || nrow(d) == 0) return(NULL)
+    if ("redcap_repeat_instrument" %in% names(d))
+      d <- d[!is.na(d$redcap_repeat_instrument) & d$redcap_repeat_instrument == form, , drop = FALSE]
+    out <- purrr::map_dfc(rlang::set_names(c("record_id", "redcap_repeat_instance", cols)), function(f) {
+      v <- if (f %in% names(d)) trimws(as.character(d[[f]])) else rep("", nrow(d))
+      dplyr::coalesce(v, "")
+    })
+    if (nrow(out) == 0) NULL else out
+  }
+  as_day <- function(x) as.Date(x, format = "%Y-%m-%d")
+  no_note <- function(x) !nzchar(x) | grepl("^(none|no|n/?a|nil)\\.?$", x, ignore.case = TRUE)
+
+  reviews <- form_rows("ccc_review", c("ccc_date", "ccc_rev_type", "ccc_interim",
+    "ccc_issues_follow_up", "ccc_fu_resp",
+    paste0("ccc_action___", 1:8), paste0("ccc_action_status___", 1:4)))
+  coach <- form_rows("coach_rev", c("coach_date", "coach_period", "coach_summary"))
+  notes <- form_rows("coach_interim", c("ci_date", "ci_coach", "ci_notes",
+    "ci_ccc_flag", "ci_followup_date"))
+
+  reasons <- list()
+  add <- function(d, why, day, details, person = "") {
+    if (nrow(d) == 0) return(invisible())
+    reasons[[length(reasons) + 1]] <<- tibble::tibble(
+      record_id = d$record_id, why = why, day = day, details = details, person = person)
+  }
+
+  last_scheduled <- NULL
+  if (!is.null(reviews)) {
+    reviews <- reviews %>%
+      mutate(day = as_day(ccc_date),
+             inst = suppressWarnings(as.integer(redcap_repeat_instance)))
+
+    last_scheduled <- reviews %>%
+      filter(ccc_rev_type != "2", !is.na(day)) %>%
+      group_by(record_id) %>%
+      summarise(last_scheduled = max(day), .groups = "drop")
+
+    latest <- reviews %>%
+      arrange(dplyr::desc(day), dplyr::desc(inst)) %>%
+      dplyr::distinct(record_id, .keep_all = TRUE)
+    # Same rule as get_ccc_review_all(): the last status ticked is the status
+    status <- dplyr::case_when(latest$ccc_action_status___4 == "1" ~ "Recurring",
+                               latest$ccc_action_status___3 == "1" ~ "Resolved",
+                               latest$ccc_action_status___2 == "1" ~ "Ongoing",
+                               latest$ccc_action_status___1 == "1" ~ "Initiation",
+                               TRUE ~ "")
+    has_action <- rowSums(latest[paste0("ccc_action___", 1:8)] == "1") > 0
+    open <- status != "Resolved" &
+      (nzchar(status) | has_action | !no_note(latest$ccc_issues_follow_up))
+    st <- status[open]
+    o  <- latest[open, ]
+    add(o, ifelse(nzchar(st), paste0("Follow-up open (", st, ")"), "Follow-up open"),
+        o$day, ifelse(no_note(o$ccc_issues_follow_up), o$ccc_interim, o$ccc_issues_follow_up),
+        o$ccc_fu_resp)
+
+    m <- reviews %>% filter(ccc_rev_type == "2", !is.na(day), day >= cutoff)
+    add(m, "Interim CCC review", m$day, m$ccc_interim, m$ccc_fu_resp)
+  }
+
+  if (!is.null(coach)) {
+    m <- coach %>%
+      mutate(day = as_day(coach_date)) %>%
+      filter(coach_period %in% c("8", "Interim"), !is.na(day), day >= cutoff)
+    add(m, "Ad hoc meeting", m$day, m$coach_summary)
+  }
+
+  if (!is.null(notes)) {
+    notes <- notes %>% mutate(day = as_day(ci_date), last_scheduled = as.Date(NA))
+    if (!is.null(last_scheduled))
+      notes <- notes %>% select(-last_scheduled) %>% left_join(last_scheduled, by = "record_id")
+    since <- is.na(notes$last_scheduled) | (!is.na(notes$day) & notes$day >= notes$last_scheduled)
+
+    flagged <- since & tolower(notes$ci_ccc_flag) %in% c("1", "yes")
+    m <- notes[flagged, ]
+    add(m, "Flagged by coach", m$day, m$ci_notes, m$ci_coach)
+    m <- notes[since & nzchar(notes$ci_followup_date), ]
+    add(m, paste("Coach follow-up due", m$ci_followup_date), m$day, m$ci_notes, m$ci_coach)
+    m <- notes[!flagged & !is.na(notes$day) & notes$day >= cutoff, ]
+    add(m, "Coach meeting", m$day, m$ci_notes, m$ci_coach)
+  }
+
+  first_text <- function(x) { x <- x[!is.na(x) & nzchar(x)]; if (length(x)) x[1] else "" }
+  residents <- rdm_data$residents %>%
+    filter(!is.na(full_name) & nzchar(trimws(full_name))) %>%
+    dplyr::transmute(
+      record_id = trimws(as.character(record_id)), Resident = full_name,
+      PGY = dplyr::case_when(
+        grepl("Intern",          current_period, ignore.case = TRUE) ~ "PGY1",
+        grepl("PGY2",            current_period, ignore.case = TRUE) ~ "PGY2",
+        grepl("PGY3|Graduating", current_period, ignore.case = TRUE) ~ "PGY3",
+        TRUE ~ ""))
+
+  if (length(reasons) == 0) {
+    return(residents[0, ] %>%
+      mutate(`Why listed` = character(0), Latest = character(0),
+             Details = character(0), Person = character(0)))
+  }
+
+  # One row per resident. Each reason keeps its newest date; details and person
+  # come from the first reason that has any, so open follow-up comes first.
+  dplyr::bind_rows(reasons) %>%
+    mutate(ord = dplyr::row_number()) %>%
+    group_by(record_id) %>%
+    dplyr::group_modify(function(d, key) {
+      u <- d %>% arrange(dplyr::desc(day)) %>% dplyr::distinct(why, .keep_all = TRUE) %>% arrange(ord)
+      newest <- if (all(is.na(d$day))) "" else format(max(d$day, na.rm = TRUE))
+      tibble::tibble(
+        `Why listed` = paste0(u$why, ifelse(is.na(u$day), "", paste0(", ", format(u$day))),
+                              collapse = "; "),
+        Latest = newest, Details = first_text(u$details), Person = first_text(u$person))
+    }) %>%
+    ungroup() %>%
+    dplyr::inner_join(residents, by = "record_id") %>%
+    select(record_id, Resident, PGY, `Why listed`, Latest, Details, Person) %>%
+    arrange(dplyr::desc(Latest), Resident)
 }
 
 # ==============================================================================
