@@ -232,7 +232,171 @@ milestones_section_ui <- function() {
 
 # ──────────────────────────────────────────────────────────────────────────────
 
+# ── Shared data state ─────────────────────────────────────────────────────────
+# server_state is one environment shared by every session in this R process.
+# All changes to the shared data go through publish_*(), which bumps `version`;
+# each session polls that and picks up the new copy.
+#
+# Every load/save takes a sequence number when it STARTS (next_load_seq). A slow
+# load that started before a save can then never overwrite that save.
+
+new_server_state <- function(data, cache_path = NULL) {
+  st <- new.env(parent = emptyenv())
+  st$full_data  <- data
+  st$cache_path <- cache_path
+  st$version    <- 0L
+  st$seq        <- 0L
+  st$full_seq   <- 0L
+  st$form_seq   <- list()
+  st
+}
+
+next_load_seq <- function(st) {
+  st$seq <- st$seq + 1L
+  st$seq
+}
+
+# Disk cache. The API token is never written to disk. Written to a temp file
+# and renamed so a crash can't leave a half-written cache.
+write_ccc_cache <- function(st) {
+  if (is.null(st$cache_path) || !isTRUE(st$full_data$full_load_complete)) return(invisible(FALSE))
+  tryCatch({
+    out <- st$full_data
+    out$rdm_token <- NULL
+    dir.create(dirname(st$cache_path), recursive = TRUE, showWarnings = FALSE)
+    tmp <- tempfile("ccc_cache_", tmpdir = dirname(st$cache_path))
+    saveRDS(out, tmp)
+    file.rename(tmp, st$cache_path)
+  }, error = function(e) {
+    message("[Cache] Save failed: ", e$message)
+    invisible(FALSE)
+  })
+}
+
+# Returns cached data, or NULL if missing, unreadable or too old. Age comes from
+# when REDCap was last fully loaded, not the file date: saves rewrite the file.
+read_ccc_cache <- function(path, max_age_hours) {
+  if (!file.exists(path)) return(NULL)
+  d <- tryCatch(readRDS(path), error = function(e) {
+    message("[Cache] Read failed: ", e$message); NULL
+  })
+  if (is.null(d$load_timestamp) || is.null(d$residents)) return(NULL)
+  age <- as.numeric(difftime(Sys.time(), d$load_timestamp, units = "hours"))
+  if (is.na(age) || age >= max_age_hours) return(NULL)
+  message(sprintf("[Cache] Hit (%.0f min old)", age * 60))
+  d$full_load_complete <- TRUE
+  d
+}
+
+# Replace the whole shared dataset, keeping any form saved since `seq` started.
+publish_full_data <- function(st, data, seq) {
+  if (st$full_seq > seq) return(invisible(FALSE))
+  for (f in names(st$form_seq)) {
+    if (st$form_seq[[f]] > seq) data$all_forms[[f]] <- st$full_data$all_forms[[f]]
+  }
+  data$full_load_complete <- TRUE
+  st$full_data <- data
+  st$full_seq  <- seq
+  st$version   <- st$version + 1L
+  write_ccc_cache(st)
+  invisible(TRUE)
+}
+
+# Replace individual forms in the shared dataset. `forms` is a named list.
+publish_forms <- function(st, forms, seq) {
+  changed <- FALSE
+  for (f in names(forms)) {
+    if (max(st$form_seq[[f]], st$full_seq) > seq) next
+    st$full_data$all_forms[[f]] <- forms[[f]]
+    st$form_seq[[f]] <- seq
+    changed <- TRUE
+  }
+  if (changed) {
+    st$version <- st$version + 1L
+    write_ccc_cache(st)
+  }
+  invisible(changed)
+}
+
+.CCC_PERIOD_FIELDS <- c(ccc_review      = "ccc_session",
+                        milestone_entry = "prog_mile_period",
+                        coach_rev       = "coach_period")
+
+# Match a freshly read (or just-saved) form to the shape load_ccc_data() returns:
+# all character, blanks as "", period codes translated, active residents only.
+.normalise_ccc_form <- function(df, form, data_dict, active_ids) {
+  df <- as.data.frame(df, stringsAsFactors = FALSE)
+  df[] <- lapply(df, function(x) { x <- as.character(x); x[is.na(x)] <- ""; x })
+  df$redcap_repeat_instrument <- rep(form, nrow(df))
+  df <- df[nzchar(df$redcap_repeat_instance) & df$record_id %in% active_ids, , drop = FALSE]
+  pf <- .CCC_PERIOD_FIELDS[[form]]
+  if (pf %in% names(df) && !is.null(data_dict)) {
+    ch <- data_dict$select_choices_or_calculations[data_dict$field_name == pf]
+    if (length(ch) > 0) df[[pf]] <- .translate_codes(df[[pf]], .parse_choices(ch[1]))
+  }
+  rownames(df) <- NULL
+  df
+}
+
+# Apply just-saved rows to the shared data, the way REDCap does: update the
+# matching instance's submitted fields, or add a new instance.
+publish_saved_rows <- function(st, form, rows) {
+  d    <- st$full_data
+  rows <- .normalise_ccc_form(rows, form, d$data_dict, as.character(d$residents$record_id))
+  cur  <- d$all_forms[[form]]
+  if (is.null(cur) || ncol(cur) == 0) cur <- rows[0, , drop = FALSE]
+  cur  <- as.data.frame(cur, stringsAsFactors = FALSE)
+  cur[] <- lapply(cur, as.character)
+  for (i in seq_len(nrow(rows))) {
+    r   <- rows[i, , drop = FALSE]
+    for (cl in setdiff(names(r), names(cur))) cur[[cl]] <- rep("", nrow(cur))
+    hit <- which(cur$record_id == r$record_id &
+                 cur$redcap_repeat_instance == r$redcap_repeat_instance)
+    if (length(hit) > 0) {
+      for (cl in names(r)) cur[[cl]][hit[1]] <- r[[cl]]
+    } else {
+      for (cl in setdiff(names(cur), names(r))) r[[cl]] <- ""
+      cur <- rbind(cur, r[names(cur)])
+    }
+  }
+  rownames(cur) <- NULL
+  publish_forms(st, stats::setNames(list(cur), form), next_load_seq(st))
+}
+
+# Background read of a few forms (promise of a named list of raw data frames).
+fetch_ccc_forms_async <- function(forms) {
+  rdm_url   <- REDCAP_CONFIG$url
+  rdm_token <- REDCAP_CONFIG$rdm_token
+  promises::future_promise({
+    httr::set_config(httr::config(ssl_verifypeer = FALSE, ssl_verifyhost = FALSE))
+    out <- lapply(forms, function(f) {
+      r <- REDCapR::redcap_read_oneshot(
+        redcap_uri = rdm_url, token = rdm_token, forms = f,
+        raw_or_label = "raw", guess_type = FALSE, verbose = FALSE
+      )
+      if (!isTRUE(r$success)) stop("REDCap read of ", f, " failed: ", r$outcome_message)
+      r$data
+    })
+    stats::setNames(out, forms)
+  }, globals = list(forms = forms, rdm_url = rdm_url, rdm_token = rdm_token), seed = TRUE)
+}
+
+# Background full load (promise of a load_ccc_data() result).
+load_ccc_data_async <- function(include_archived = FALSE) {
+  rdm_url   <- REDCAP_CONFIG$url
+  rdm_token <- REDCAP_CONFIG$rdm_token
+  promises::future_promise({
+    source("R/global.R")
+    library(gmed); library(dplyr); library(purrr); library(REDCapR); library(lubridate)
+    httr::set_config(httr::config(ssl_verifypeer = FALSE, ssl_verifyhost = FALSE))
+    load_ccc_data(redcap_url = rdm_url, rdm_token = rdm_token,
+                  include_archived = include_archived)
+  }, globals = list(rdm_url = rdm_url, rdm_token = rdm_token,
+                    include_archived = include_archived), seed = TRUE)
+}
+
 create_server <- function(initial_data, server_state = NULL) {
+  if (is.null(server_state)) server_state <- new_server_state(initial_data)
   function(input, output, session) {
 
     # Log session lifecycle for disconnect diagnosis
@@ -241,7 +405,38 @@ create_server <- function(initial_data, server_state = NULL) {
     })
 
     # Reactive values
-    app_data <- reactiveVal(initial_data)
+    app_data     <- reactiveVal(server_state$full_data)
+    seen_version <- server_state$version
+    # TRUE once the full dataset is in; unlike app_data() it only changes once,
+    # so form inputs can wait on it without being rebuilt by later refreshes.
+    full_ready   <- reactiveVal(isTRUE(server_state$full_data$full_load_complete))
+    adhoc_saved  <- reactiveVal(0)   # bumped after an ad hoc save to reset that form
+
+    # Copy the shared data into this session
+    sync_session <- function() {
+      seen_version <<- server_state$version
+      app_data(server_state$full_data)
+      full_ready(isTRUE(server_state$full_data$full_load_complete))
+    }
+
+    # Re-read some forms in the background, then share them with all sessions.
+    refresh_forms <- function(forms) {
+      seq <- next_load_seq(server_state)
+      fetch_ccc_forms_async(forms) %...>% (function(raw) {
+        d   <- server_state$full_data
+        ids <- as.character(d$residents$record_id)
+        fresh <- lapply(stats::setNames(names(raw), names(raw)), function(f)
+          .normalise_ccc_form(raw[[f]], f, d$data_dict, ids))
+        publish_forms(server_state, fresh, seq)
+        sync_session()
+      }) %...!% (function(err) {
+        message("[Refresh] ", paste(forms, collapse = ", "), " failed: ", conditionMessage(err))
+        showNotification(
+          "Saved, but the latest data could not be reloaded. Use Refresh Data.",
+          type = "warning", duration = 8, session = session)
+      })
+      invisible(NULL)   # returning the promise would block this session
+    }
     selected_resident_id <- reactiveVal(NULL)
     show_list_view <- reactiveVal(TRUE)
     nav_state  <- reactiveValues(current = "login")
@@ -269,29 +464,33 @@ create_server <- function(initial_data, server_state = NULL) {
     selected_ccc_data <- reactive({
       rid <- selected_resident_id()
       if (is.null(rid)) return(data.frame())
-      resident_info <- app_data()$residents %>%
+      # isolate: pre-fill values are read when the resident is opened. A background
+      # refresh must not rebuild the form and wipe what someone is typing.
+      ad <- isolate(app_data())
+      resident_info <- ad$residents %>%
         filter(record_id == rid) %>%
         slice(1)
       if (nrow(resident_info) == 0) return(data.frame())
       tryCatch(
-        get_ccc_review_data(app_data(), rid, resident_info$current_period),
+        get_ccc_review_data(ad, rid, resident_info$current_period),
         error = function(e) data.frame()
       )
     })
 
-    # ── Phase 2 polling ─────────────────────────────────────────────────────
-    # Phase 2 runs ONCE at server startup (app.R), shared across all sessions.
-    # server_state is an explicit env passed from app.R — no lexical scoping
-    # issues across source() boundaries on Connect.
-    if (!is.null(server_state)) {
-      observe({
-        invalidateLater(3000)
-        if (isTRUE(server_state$load_complete) && !isTRUE(app_data()$full_load_complete)) {
-          app_data(server_state$full_data)
-          message("[Phase 2] Session ", session$token, " received full data")
-        }
-      })
-    }
+    # ── Review table for the current CCC period (shared) ─────────────────────
+    # Building this takes ~0.3 s and six consumers need it (table, stats,
+    # filter buttons, filter observers). Always read it from here: calling
+    # get_ccc_review_table() directly repeats the work in every consumer.
+    current_review_table <- reactive({
+      get_ccc_review_table(app_data(), get_current_ccc_period())
+    })
+
+    # ── Shared data polling ─────────────────────────────────────────────────
+    # Picks up the Phase 2 load, refreshes, and other people's saves.
+    observe({
+      invalidateLater(3000)
+      if (!identical(server_state$version, seen_version)) sync_session()
+    })
 
   # ===========================================================================
   # GMED MODULE SETUP (wired once; data reactives update on resident change)
@@ -669,85 +868,54 @@ create_server <- function(initial_data, server_state = NULL) {
 
   # Handle data refresh
   observeEvent(input$refresh_data, {
-    # 1. Clear the disk cache so next startup hits REDCap fresh
-    cache_path <- server_state$cache_path
-    tryCatch(unlink(cache_path), error = function(e) NULL)
+    # Clear the disk cache so a restart before this finishes also loads fresh
+    if (!is.null(server_state$cache_path)) unlink(server_state$cache_path)
 
-    # 2. Mark data as loading so the loading banner re-appears
-    tmp <- app_data()
-    tmp$full_load_complete <- FALSE
-    app_data(tmp)
-    server_state$load_complete <- FALSE
-
-    # 3. Show persistent loading notification
     showNotification(
       tagList(
         tags$span(class = "spinner-border spinner-border-sm me-2", role = "status"),
-        "Refreshing from REDCap — takes about 30–45 seconds…"
+        "Refreshing from REDCap\u2026 you can keep working."
       ),
       type = "message", duration = NULL, id = "refresh_notif"
     )
 
-    # 4. Fire fresh background load (same as Phase 2 startup)
-    rdm_url    <- initial_data$redcap_url
-    rdm_token  <- initial_data$rdm_token
-
-    promises::future_promise({
-      source("R/global.R")
-      library(gmed); library(dplyr); library(purrr); library(REDCapR); library(lubridate)
-      httr::set_config(httr::config(ssl_verifypeer = FALSE, ssl_verifyhost = FALSE))
-      load_ccc_data(redcap_url = rdm_url, rdm_token = rdm_token)
-    }) %...>% (function(new_data) {
-      new_data$full_load_complete <- TRUE
-      # Write new cache
-      tryCatch({
-        dir.create(dirname(cache_path), recursive = TRUE, showWarnings = FALSE)
-        saveRDS(new_data, cache_path)
-        message("[Refresh] New data cached to disk")
-      }, error = function(e) message("[Refresh] Cache save failed: ", e$message))
-      server_state$full_data     <- new_data
-      server_state$load_complete <- TRUE
-      app_data(new_data)
-      removeNotification("refresh_notif")
-      showNotification("✓ Data refreshed successfully!", type = "message", duration = 5)
+    seq <- next_load_seq(server_state)
+    load_ccc_data_async() %...>% (function(new_data) {
+      publish_full_data(server_state, new_data, seq)
+      sync_session()
+      removeNotification("refresh_notif", session = session)
+      showNotification("\u2713 Data refreshed successfully!", type = "message",
+                       duration = 5, session = session)
     }) %...!% (function(err) {
-      removeNotification("refresh_notif")
-      showNotification(paste("Refresh failed:", err$message), type = "error", duration = 15)
-      # Restore previous full_load_complete state so banner goes away
-      tmp2 <- app_data(); tmp2$full_load_complete <- TRUE; app_data(tmp2)
+      removeNotification("refresh_notif", session = session)
+      showNotification(paste("Refresh failed:", conditionMessage(err)),
+                       type = "error", duration = 15, session = session)
     })
+    NULL   # returning the promise would block this session until it finishes
   })
 
   # ===========================================================================
-  # LAZY MILESTONE WORKFLOW
-  # Computed once the first time a resident is selected (not at startup).
-  # Stored back into app_data() so spider plots pick it up automatically.
+  # MILESTONE WORKFLOW
+  # Computed on first use by the spider plots. Kept out of app_data() on
+  # purpose: writing it back invalidated every table and the open detail panel.
+  # NULL until Phase 2 completes (needs the full all_forms dataset).
   # ===========================================================================
 
-  observe({
-    rid <- selected_resident_id()
-    req(rid)
-
-    # Wait for Phase 2 — milestone_workflow needs the full all_forms dataset
-    req(isTRUE(app_data()$full_load_complete))
-
-    # Already computed — nothing to do
-    if (!is.null(app_data()$milestone_workflow)) return()
-
-    mw <- tryCatch({
+  milestone_workflow <- reactive({
+    d <- app_data()
+    if (!isTRUE(d$full_load_complete)) return(NULL)
+    tryCatch(
       gmed::create_milestone_workflow_from_dict(
-        all_forms     = app_data()$all_forms,
-        data_dict     = app_data()$data_dict,
-        resident_data = app_data()$residents
-      )
-    }, error = function(e) NULL)
-
-    if (!is.null(mw)) {
-      d <- app_data()
-      d$milestone_workflow <- mw
-      app_data(d)
-    }
-  }, priority = -10)   # low priority — runs after UI renders
+        all_forms     = d$all_forms,
+        data_dict     = d$data_dict,
+        resident_data = d$residents
+      ),
+      error = function(e) {
+        message("[Milestone workflow] failed: ", e$message)
+        NULL
+      }
+    )
+  })
 
   # ===========================================================================
   # MODE 1: CCC SEMI-ANNUAL REVIEW
@@ -818,8 +986,7 @@ create_server <- function(initial_data, server_state = NULL) {
   # Dynamic coach filter buttons
   output$filter_coach_buttons <- renderUI({
     tryCatch({
-    current_period <- get_current_ccc_period()
-    review_table <- get_ccc_review_table(app_data(), current_period)
+    review_table <- current_review_table()
 
     if (nrow(review_table) == 0) {
       return(tags$div(style = "margin: 8px 0;",
@@ -843,8 +1010,7 @@ create_server <- function(initial_data, server_state = NULL) {
   # Dynamic second reviewer filter buttons
   output$filter_second_buttons <- renderUI({
     tryCatch({
-    current_period <- get_current_ccc_period()
-    review_table <- get_ccc_review_table(app_data(), current_period)
+    review_table <- current_review_table()
 
     if (nrow(review_table) == 0) {
       return(tags$div(style = "margin: 8px 0;",
@@ -868,8 +1034,7 @@ create_server <- function(initial_data, server_state = NULL) {
   # Observe coach button clicks
   observe({
     tryCatch({
-      current_period <- get_current_ccc_period()
-      review_table <- get_ccc_review_table(app_data(), current_period)
+      review_table <- current_review_table()
 
       if (nrow(review_table) > 0) {
         coaches <- unique(review_table$coach_name)
@@ -895,8 +1060,7 @@ create_server <- function(initial_data, server_state = NULL) {
   # Observe second reviewer button clicks
   observe({
     tryCatch({
-      current_period <- get_current_ccc_period()
-      review_table <- get_ccc_review_table(app_data(), current_period)
+      review_table <- current_review_table()
 
       if (nrow(review_table) > 0) {
         second_revs <- unique(review_table$second_rev_name)
@@ -922,13 +1086,7 @@ create_server <- function(initial_data, server_state = NULL) {
   # Resident review table
   output$resident_review_table <- DT::renderDT({
     tryCatch({
-    # Use automatic period detection
-    current_period <- get_current_ccc_period()
-
-    review_table <- get_ccc_review_table(
-      app_data(),
-      current_period
-    )
+    review_table <- current_review_table()
 
     # Trigger reactivity on filter changes
     completion_filter <- filter_completion()
@@ -1049,12 +1207,7 @@ create_server <- function(initial_data, server_state = NULL) {
   # Review statistics
   output$review_stats <- renderUI({
     tryCatch({
-    current_period <- get_current_ccc_period()
-
-    review_table <- get_ccc_review_table(
-      app_data(),
-      current_period
-    )
+    review_table <- current_review_table()
 
     # Trigger reactivity on filter changes
     completion_filter <- filter_completion()
@@ -1435,7 +1588,10 @@ create_server <- function(initial_data, server_state = NULL) {
         "Select a resident from the table above to view details and conduct CCC review"))
     }
 
-    resident_info <- app_data()$residents %>%
+    # isolate: this panel holds the review form. Rebuilding it when data refreshes
+    # would wipe typed text; the displays inside it update on their own.
+    ad <- isolate(app_data())
+    resident_info <- ad$residents %>%
       filter(record_id == rid) %>%
       slice(1)
 
@@ -1459,8 +1615,8 @@ create_server <- function(initial_data, server_state = NULL) {
     coach_display <- tryCatch({
       raw_coach <- if ("coach" %in% names(resident_info) && !is.na(resident_info$coach))
         as.character(resident_info$coach) else NULL
-      if (!is.null(raw_coach) && nzchar(raw_coach) && !is.null(app_data()$data_dict)) {
-        choices <- get_field_choices(app_data()$data_dict, "coach")
+      if (!is.null(raw_coach) && nzchar(raw_coach) && !is.null(ad$data_dict)) {
+        choices <- get_field_choices(ad$data_dict, "coach")
         if (length(choices) > 0 && raw_coach %in% names(choices))
           as.character(choices[raw_coach])
         else
@@ -1912,9 +2068,9 @@ create_server <- function(initial_data, server_state = NULL) {
     }
 
     # Get checkbox choices from data dictionary (for_ui = TRUE to get labels as names)
-    competency_choices <- get_field_choices(app_data()$data_dict, "ccc_competency", for_ui = TRUE)
-    action_choices     <- get_field_choices(app_data()$data_dict, "ccc_action",     for_ui = TRUE)
-    status_choices     <- get_field_choices(app_data()$data_dict, "ccc_action_status", for_ui = TRUE)
+    competency_choices <- get_field_choices(isolate(app_data())$data_dict, "ccc_competency", for_ui = TRUE)
+    action_choices     <- get_field_choices(isolate(app_data())$data_dict, "ccc_action",     for_ui = TRUE)
+    status_choices     <- get_field_choices(isolate(app_data())$data_dict, "ccc_action_status", for_ui = TRUE)
 
     # Pre-populate from existing CCC review row
     ex <- selected_ccc_data()
@@ -2196,13 +2352,15 @@ create_server <- function(initial_data, server_state = NULL) {
   output$milestone_entry_inputs <- renderUI({
     rid <- selected_resident_id()
     req(rid)
+    full_ready()                  # milestone data arrives with the full load
+    ad <- isolate(app_data())     # later refreshes must not reset the selects
 
-    resident_info <- app_data()$residents %>%
+    resident_info <- ad$residents %>%
       filter(record_id == rid) %>%
       slice(1)
 
     existing_mile <- tryCatch(
-      get_milestone_values_for_edit(app_data(), rid, resident_info$current_period),
+      get_milestone_values_for_edit(ad, rid, resident_info$current_period),
       error = function(e) {
         message("[MilestoneInputs] error: ", e$message)
         data.frame(competency = character(), field_name = character(),
@@ -2309,7 +2467,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
     tryCatch({
       # Check if milestone workflow exists
-      if (is.null(app_data()$milestone_workflow)) {
+      if (is.null(milestone_workflow())) {
         return(plotly::plot_ly() %>%
           plotly::add_annotations(
             text = "Milestone workflow not available",
@@ -2320,7 +2478,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
       # Create ACGME spider plot using milestone workflow
       dashboard <- gmed::create_milestone_overview_dashboard(
-        milestone_results = app_data()$milestone_workflow,
+        milestone_results = milestone_workflow(),
         resident_id = rid,
         period_text = previous_period_name,
         milestone_type = "program",
@@ -2360,7 +2518,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
     tryCatch({
       # Check if milestone workflow exists
-      if (is.null(app_data()$milestone_workflow)) {
+      if (is.null(milestone_workflow())) {
         return(plotly::plot_ly() %>%
           plotly::add_annotations(
             text = "Milestone workflow not available",
@@ -2371,7 +2529,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
       # Create program milestone spider plot using milestone workflow (REP system)
       dashboard <- gmed::create_milestone_overview_dashboard(
-        milestone_results = app_data()$milestone_workflow,
+        milestone_results = milestone_workflow(),
         resident_id = rid,
         period_text = resident_info$current_period,
         milestone_type = "program",
@@ -2411,7 +2569,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
     tryCatch({
       # Check if milestone workflow exists
-      if (is.null(app_data()$milestone_workflow)) {
+      if (is.null(milestone_workflow())) {
         return(plotly::plot_ly() %>%
           plotly::add_annotations(
             text = "Milestone workflow not available",
@@ -2422,7 +2580,7 @@ create_server <- function(initial_data, server_state = NULL) {
 
       # Create self-evaluation spider plot using milestone workflow (REP system)
       dashboard <- gmed::create_milestone_overview_dashboard(
-        milestone_results = app_data()$milestone_workflow,
+        milestone_results = milestone_workflow(),
         resident_id = rid,
         period_text = resident_info$current_period,
         milestone_type = "self",
@@ -2730,38 +2888,8 @@ create_server <- function(initial_data, server_state = NULL) {
           type = "message", duration = 6
         )
 
-        # ── Optimistic local update so the table reflects CCC complete immediately ──
-        # Use only the columns the review table needs — avoids type conflicts from
-        # checkbox cols (REDCap returns integer 0/1; ccc_data has character "0"/"1").
-        tryCatch({
-          opt_row <- data.frame(
-            record_id                = as.character(rid),
-            redcap_repeat_instrument = "ccc_review",
-            redcap_repeat_instance   = as.character(period_code),
-            ccc_session              = resident_info$current_period,  # canonical label
-            ccc_ilp                  = if (!is.null(input$ccc_ilp)) as.character(input$ccc_ilp) else "",
-            ccc_rev_type             = as.character(review_type),
-            ccc_date                 = as.character(Sys.Date()),
-            ccc_review_complete      = "2",
-            stringsAsFactors = FALSE
-          )
-
-          current_review <- app_data()$all_forms$ccc_review
-          if (!is.null(current_review) && nrow(current_review) > 0) {
-            current_review <- current_review %>%
-              filter(!(as.character(record_id) == as.character(rid) &
-                       redcap_repeat_instrument == "ccc_review" &
-                       as.character(redcap_repeat_instance) == as.character(period_code)))
-            new_review <- dplyr::bind_rows(current_review, opt_row)
-          } else {
-            new_review <- opt_row
-          }
-          opt <- app_data()
-          opt$all_forms$ccc_review <- new_review
-          app_data(opt)
-        }, error = function(e) {
-          message("[Submit] Optimistic update failed (non-fatal): ", e$message)
-        })
+        # Show the saved review right away, for everyone
+        publish_saved_rows(server_state, "ccc_review", ccc_data)
 
         # ── Write milestone_entry if ccc_mile == "1" and any values entered ───
         if (!is.null(input$ccc_mile) && input$ccc_mile == "1") {
@@ -2806,69 +2934,14 @@ create_server <- function(initial_data, server_state = NULL) {
                         mile_result$outcome_message),
                 type = "error", duration = 30
               )
+            } else {
+              publish_saved_rows(server_state, "milestone_entry", mile_data)
             }
           }
         }
 
-        # Quick async refresh of ccc_review + milestone_entry
-        rdm_url   <- REDCAP_CONFIG$url
-        rdm_token <- REDCAP_CONFIG$rdm_token
-        dd        <- app_data()$data_dict
-
-        promises::future_promise({
-          library(REDCapR); library(dplyr)
-          httr::set_config(httr::config(ssl_verifypeer = FALSE, ssl_verifyhost = FALSE))
-          list(
-            ccc_review = REDCapR::redcap_read_oneshot(
-              redcap_uri   = rdm_url, token = rdm_token,
-              forms        = "ccc_review",
-              raw_or_label = "raw", verbose = FALSE
-            )$data,
-            milestone_entry = REDCapR::redcap_read_oneshot(
-              redcap_uri   = rdm_url, token = rdm_token,
-              forms        = "milestone_entry",
-              raw_or_label = "raw", verbose = FALSE
-            )$data
-          )
-        }) %...>% (function(fresh) {
-          updated <- app_data()
-
-          # Translate ccc_session codes → labels
-          new_ccc <- fresh$ccc_review
-          if (!is.null(new_ccc) && nrow(new_ccc) > 0 &&
-              "ccc_session" %in% names(new_ccc) && !is.null(dd)) {
-            pf_str <- dd %>%
-              filter(field_name == "ccc_session") %>%
-              pull(select_choices_or_calculations)
-            if (length(pf_str) > 0 && !is.na(pf_str[1])) {
-              pm <- .parse_choices(pf_str[1])
-              new_ccc[["ccc_session"]] <- .translate_codes(new_ccc[["ccc_session"]], pm)
-            }
-            updated$all_forms$ccc_review <- new_ccc
-          }
-
-          # Translate prog_mile_period codes → labels
-          new_mile <- fresh$milestone_entry
-          if (!is.null(new_mile) && nrow(new_mile) > 0 &&
-              "prog_mile_period" %in% names(new_mile) && !is.null(dd)) {
-            pf_str <- dd %>%
-              filter(field_name == "prog_mile_period") %>%
-              pull(select_choices_or_calculations)
-            if (length(pf_str) > 0 && !is.na(pf_str[1])) {
-              pm <- .parse_choices(pf_str[1])
-              new_mile[["prog_mile_period"]] <-
-                .translate_codes(new_mile[["prog_mile_period"]], pm)
-            }
-            if (!"redcap_repeat_instrument" %in% names(new_mile) ||
-                all(is.na(new_mile$redcap_repeat_instrument)))
-              new_mile$redcap_repeat_instrument <- "milestone_entry"
-            updated$all_forms$milestone_entry <- new_mile
-          }
-
-          app_data(updated)
-        }) %...!% (function(err) {
-          message("[Submit] post-submit refresh failed: ", err$message)
-        })
+        sync_session()
+        refresh_forms(c("ccc_review", "milestone_entry"))
 
         show_list_view(TRUE)
         selected_resident_id(NULL)
@@ -3206,9 +3279,11 @@ create_server <- function(initial_data, server_state = NULL) {
 
   output$adhoc_review_panel <- renderUI({
     req(input$adhoc_resident)
+    full_ready(); adhoc_saved()   # rebuild on first full load and after a save
+    ad <- isolate(app_data())     # but not on refresh: this panel holds a form
 
     # Get resident info
-    resident_info <- app_data()$residents %>%
+    resident_info <- ad$residents %>%
       filter(record_id == input$adhoc_resident) %>%
       slice(1)
 
@@ -3220,7 +3295,7 @@ create_server <- function(initial_data, server_state = NULL) {
     # Most-recent milestone data across ALL periods (not period-specific)
     # ------------------------------------------------------------------
     safe_recent <- function(form_name, period_field) {
-      d <- app_data()$all_forms[[form_name]]
+      d <- ad$all_forms[[form_name]]
       if (is.null(d)) return(list(df = data.frame(), period = "—"))
       d2 <- d %>%
         filter(record_id == input$adhoc_resident,
@@ -3263,7 +3338,7 @@ create_server <- function(initial_data, server_state = NULL) {
     # ------------------------------------------------------------------
     # Previous Reviews context (two-column summary)
     # ------------------------------------------------------------------
-    ctx <- get_adhoc_review_context(app_data(), input$adhoc_resident)
+    ctx <- get_adhoc_review_context(ad, input$adhoc_resident)
 
     info_row <- function(label, value) {
       if (is.null(value) || nchar(trimws(value)) == 0) return(NULL)
@@ -3564,9 +3639,9 @@ create_server <- function(initial_data, server_state = NULL) {
     req(input$adhoc_resident)
 
     # Get checkbox choices from data dictionary (for_ui = TRUE to get labels as names)
-    competency_choices <- get_field_choices(app_data()$data_dict, "ccc_competency", for_ui = TRUE)
-    action_choices     <- get_field_choices(app_data()$data_dict, "ccc_action",     for_ui = TRUE)
-    status_choices     <- get_field_choices(app_data()$data_dict, "ccc_action_status", for_ui = TRUE)
+    competency_choices <- get_field_choices(isolate(app_data())$data_dict, "ccc_competency", for_ui = TRUE)
+    action_choices     <- get_field_choices(isolate(app_data())$data_dict, "ccc_action",     for_ui = TRUE)
+    status_choices     <- get_field_choices(isolate(app_data())$data_dict, "ccc_action_status", for_ui = TRUE)
 
     tagList(
       checkboxGroupInput(
@@ -3698,17 +3773,12 @@ create_server <- function(initial_data, server_state = NULL) {
           duration = 5
         )
 
-        # Refresh data
-        tryCatch({
-          new_data <- load_ccc_data()
-          app_data(new_data)
-        }, error = function(e) {
-          showNotification(
-            "Review saved, but could not refresh data. Please use Refresh Data button.",
-            type = "warning",
-            duration = 5
-          )
-        })
+        # Record the new instance immediately: the next ad hoc review numbers itself
+        # from this data, so a stale copy could reuse (and overwrite) this one.
+        publish_saved_rows(server_state, "ccc_review", ccc_data)
+        sync_session()
+        adhoc_saved(adhoc_saved() + 1)
+        refresh_forms("ccc_review")
 
         # Clear form inputs
         updateTextAreaInput(session, "adhoc_ccc_interim", value = "")
@@ -3873,12 +3943,7 @@ create_server <- function(initial_data, server_state = NULL) {
         paste("Ad hoc meeting logged for", resident_info$full_name),
         type = "message", duration = 4
       )
-      tryCatch({
-        app_data(load_ccc_data())
-      }, error = function(e) {
-        showNotification("Meeting saved; could not refresh data automatically.",
-                         type = "warning", duration = 5)
-      })
+      refresh_forms("coach_rev")   # ad hoc meetings are stored in coach_rev
     } else {
       showNotification(paste("Error saving meeting:", result$message),
                        type = "error", duration = 10)
@@ -4227,12 +4292,7 @@ create_server <- function(initial_data, server_state = NULL) {
     if (result$success) {
       removeModal()
       showNotification("Status update recorded as new entry.", type = "message", duration = 4)
-      tryCatch({
-        app_data(load_ccc_data())
-      }, error = function(e) {
-        showNotification("Saved; could not auto-refresh data.",
-                         type = "warning", duration = 5)
-      })
+      refresh_forms("ccc_review")
     } else {
       showNotification(paste("Error saving status update:", result$message),
                        type = "error", duration = 10)
@@ -4265,12 +4325,7 @@ create_server <- function(initial_data, server_state = NULL) {
     if (result$success) {
       removeModal()
       showNotification("New issue added successfully.", type = "message", duration = 4)
-      tryCatch({
-        app_data(load_ccc_data())
-      }, error = function(e) {
-        showNotification("Issue saved; could not auto-refresh data.",
-                         type = "warning", duration = 5)
-      })
+      refresh_forms("ccc_review")
     } else {
       showNotification(paste("Error adding issue:", result$message),
                        type = "error", duration = 10)
@@ -4818,33 +4873,11 @@ create_server <- function(initial_data, server_state = NULL) {
 
     if (isTRUE(result$success)) {
       removeModal()
-      # Show a persistent "refreshing" notification, replace it once done
-      refresh_id <- showNotification(
-        tagList(icon("rotate"), " Refreshing\u2026"),
-        type = "message", duration = NULL, closeButton = FALSE
+      showNotification(
+        tagList(icon("circle-check"), " Interim review saved."),
+        type = "message", duration = 3
       )
-      tryCatch({
-        # Fast path: re-fetch only the ccc_review instrument (~1s vs ~10s full reload)
-        app_data(refresh_ccc_review(app_data()))
-        removeNotification(refresh_id)
-        showNotification(
-          tagList(icon("circle-check"), " Interim review saved."),
-          type = "message", duration = 3
-        )
-      }, error = function(e) {
-        removeNotification(refresh_id)
-        # Fall back to full reload if targeted refresh fails
-        tryCatch({
-          app_data(load_ccc_data())
-          showNotification(
-            tagList(icon("circle-check"), " Saved (full refresh)."),
-            type = "message", duration = 3
-          )
-        }, error = function(e2) {
-          showNotification("Saved, but data refresh failed — please click Refresh Data.",
-                           type = "warning", duration = 6)
-        })
-      })
+      refresh_forms("ccc_review")
     } else {
       showNotification(paste("Save failed:", result$message), type = "error", duration = 10)
     }
@@ -4883,19 +4916,20 @@ create_server <- function(initial_data, server_state = NULL) {
   # Load full data (archived + active) the first time the milestones section is visited
   observeEvent(nav_state$current, {
     req(nav_state$current == "milestones")
-    if (!is.null(milestone_full_data())) return()   # already loaded
+    if (!is.null(milestone_full_data()) || isTRUE(milestone_loading())) return()
 
     milestone_loading(TRUE)
-    tryCatch({
-      full <- load_ccc_data(include_archived = TRUE)
+    load_ccc_data_async(include_archived = TRUE) %...>% (function(full) {
       milestone_full_data(full)
-    }, error = function(e) {
+      milestone_loading(FALSE)
+    }) %...!% (function(err) {
+      milestone_loading(FALSE)
       showNotification(
-        paste("Error loading milestone data:", e$message),
-        type = "error", duration = 10
+        paste("Error loading milestone data:", conditionMessage(err)),
+        type = "error", duration = 10, session = session
       )
     })
-    milestone_loading(FALSE)
+    NULL   # returning the promise would block this session until it finishes
   }, ignoreInit = TRUE)
 
   # Long-format milestone data --------------------------------------------------

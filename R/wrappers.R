@@ -70,10 +70,23 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
     ))
   }
 
+  # Look up once, not per resident: name choices, and each form split by resident
+  dict <- rdm_data$data_dict
+  coach_choices  <- if (!is.null(dict) && "coach" %in% dict$field_name)
+    get_field_choices(dict, "coach") else NULL
+  second_choices <- if (!is.null(dict) && "second_rev" %in% dict$field_name)
+    get_field_choices(dict, "second_rev") else NULL
+  review_forms <- c("coach_rev", "second_review", "ccc_review")
+  forms_by_resident <- lapply(stats::setNames(review_forms, review_forms), function(f) {
+    d <- rdm_data$all_forms[[f]]
+    if (is.null(d) || nrow(d) == 0) list() else split(d, as.character(d$record_id))
+  })
+
   # Check completion status for each resident
   purrr::map_dfr(1:nrow(residents_for_review), function(i) {
     tryCatch({
     res <- residents_for_review[i, ]
+    res_forms <- lapply(forms_by_resident, function(x) x[[as.character(res$record_id)]])
 
     # Get coach and second reviewer names from residents data
     coach_name <- if ("coach" %in% names(res) && !is.na(res$coach)) {
@@ -89,28 +102,18 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
     }
 
     # Translate coach name if it's a code
-    if (!is.na(coach_name) && !is.null(rdm_data$data_dict)) {
-      if ("coach" %in% rdm_data$data_dict$field_name) {
-        choices <- get_field_choices(rdm_data$data_dict, "coach")
-        if (length(choices) > 0 && coach_name %in% names(choices)) {
-          coach_name <- as.character(choices[coach_name])
-        }
-      }
+    if (!is.na(coach_name) && coach_name %in% names(coach_choices)) {
+      coach_name <- as.character(coach_choices[coach_name])
     }
 
     # Translate second reviewer name if it's a code
-    if (!is.na(second_rev_name) && !is.null(rdm_data$data_dict)) {
-      if ("second_rev" %in% rdm_data$data_dict$field_name) {
-        choices <- get_field_choices(rdm_data$data_dict, "second_rev")
-        if (length(choices) > 0 && second_rev_name %in% names(choices)) {
-          second_rev_name <- as.character(choices[second_rev_name])
-        }
-      }
+    if (!is.na(second_rev_name) && second_rev_name %in% names(second_choices)) {
+      second_rev_name <- as.character(second_choices[second_rev_name])
     }
 
     # Check coach review completion
     coach_data <- get_form_data_for_period(
-      rdm_data$all_forms,
+      res_forms,
       "coach_rev",
       res$record_id,
       res$current_period
@@ -120,7 +123,7 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
 
     # Check second review completion
     second_data <- get_form_data_for_period(
-      rdm_data$all_forms,
+      res_forms,
       "second_review",
       res$record_id,
       res$current_period
@@ -130,7 +133,7 @@ get_ccc_review_table <- function(rdm_data, review_period = get_current_ccc_perio
 
     # Check CCC review completion
     ccc_data <- get_form_data_for_period(
-      rdm_data$all_forms,
+      res_forms,
       "ccc_review",
       res$record_id,
       res$current_period
