@@ -71,25 +71,28 @@ semiannual_section_ui <- function() {
   )
 }
 
+# How long an interim meeting keeps a resident in the top list
+INTERIM_RECENT_DAYS <- 90
+
 interim_section_ui <- function() {
   tagList(
     tags$style(HTML("
       /* ── Table wrapper ── */
-      #tracker_ccc_review_table .dataTables_wrapper {
+      #interim_tables .dataTables_wrapper {
         border-radius: 8px;
         overflow: hidden;
         box-shadow: 0 2px 12px rgba(0,0,0,0.08);
       }
 
       /* ── Base table ── */
-      #tracker_ccc_review_table table.dataTable {
+      #interim_tables table.dataTable {
         font-size: 1.0rem !important;
         border-collapse: collapse !important;
         width: 100% !important;
       }
 
       /* ── Header ── */
-      #tracker_ccc_review_table table.dataTable thead th {
+      #interim_tables table.dataTable thead th {
         background: linear-gradient(135deg, var(--roundsui-accent) 0%, var(--roundsui-accent) 100%) !important;
         color: #ffffff !important;
         font-size: 0.85rem !important;
@@ -100,10 +103,10 @@ interim_section_ui <- function() {
         border: none !important;
         white-space: nowrap;
       }
-      #tracker_ccc_review_table table.dataTable thead th:first-child { border-radius: 0; }
+      #interim_tables table.dataTable thead th:first-child { border-radius: 0; }
 
       /* ── Body cells ── */
-      #tracker_ccc_review_table table.dataTable tbody td {
+      #interim_tables table.dataTable tbody td {
         padding: 13px 18px !important;
         vertical-align: middle !important;
         border-bottom: 1px solid #e8eef5 !important;
@@ -114,45 +117,67 @@ interim_section_ui <- function() {
       }
 
       /* ── Zebra rows ── */
-      #tracker_ccc_review_table table.dataTable tbody tr:nth-child(odd)  td { background-color: #ffffff !important; }
-      #tracker_ccc_review_table table.dataTable tbody tr:nth-child(even) td { background-color: #f4f8fd !important; }
+      #interim_tables table.dataTable tbody tr:nth-child(odd)  td { background-color: #ffffff !important; }
+      #interim_tables table.dataTable tbody tr:nth-child(even) td { background-color: #f4f8fd !important; }
 
       /* ── Hover ── */
-      #tracker_ccc_review_table table.dataTable tbody tr:hover td {
+      #interim_tables table.dataTable tbody tr:hover td {
         background-color: #dbeafe !important;
         cursor: pointer;
         transition: background-color 0.15s ease;
       }
 
       /* ── Selected ── */
-      #tracker_ccc_review_table table.dataTable tbody tr.selected td {
+      #interim_tables table.dataTable tbody tr.selected td {
         background-color: #bfdbfe !important;
       }
 
       /* ── Search / length controls ── */
-      #tracker_ccc_review_table .dataTables_filter input,
-      #tracker_ccc_review_table .dataTables_length select {
+      #interim_tables .dataTables_filter input,
+      #interim_tables .dataTables_length select {
         border: 1.5px solid #cbd5e0;
         border-radius: 6px;
         padding: 6px 10px;
         font-size: 0.9rem;
       }
-      #tracker_ccc_review_table .dataTables_filter label,
-      #tracker_ccc_review_table .dataTables_length label,
-      #tracker_ccc_review_table .dataTables_info {
+      #interim_tables .dataTables_filter label,
+      #interim_tables .dataTables_length label,
+      #interim_tables .dataTables_info {
         font-size: 0.88rem;
         color: var(--roundsui-ink-muted);
       }
     ")),
 
-    roundsui::roundsui_card(
-      title = "CCC Review Records",
-      tags$p(
-        style = "font-size:0.9rem; color:#6c757d; margin-bottom:14px;",
-        tags$i(class = "bi bi-cursor-fill me-1", style = "color:var(--roundsui-accent);"),
-        "Click a resident to log a new interim review."
+    div(
+      class = "mb-3 p-3",
+      style = "background:var(--roundsui-surface-2); border-left:4px solid var(--roundsui-accent); border-radius:6px;",
+      tags$strong("Interim reviews are for meetings held between semi-annual evaluations."),
+      " Use this page to record a discussion, follow up on an action item, or note a concern",
+      " that comes up between scheduled CCC reviews. Semi-annual reviews are entered in the",
+      " Semi-Annual Reviews section."
+    ),
+
+    div(
+      id = "interim_tables",
+      roundsui::roundsui_card(
+        title = "Needs Follow-up or Recently Met",
+        tags$p(
+          style = "font-size:0.9rem; color:var(--roundsui-ink-muted); margin-bottom:14px;",
+          "Residents with open follow-up, a note their coach flagged, or an interim meeting in the last ",
+          INTERIM_RECENT_DAYS, " days. Click a resident to log a new interim review."
+        ),
+        uiOutput("interim_attention_loading"),
+        DT::DTOutput("interim_attention_table")
       ),
-      DT::DTOutput("tracker_ccc_review_table")
+      tags$br(),
+      roundsui::roundsui_card(
+        title = "All Residents",
+        tags$p(
+          style = "font-size:0.9rem; color:var(--roundsui-ink-muted); margin-bottom:14px;",
+          "Most recent CCC review for every resident. Click a resident to log a new interim review."
+        ),
+        DT::DTOutput("tracker_ccc_review_table")
+      )
     )
   )
 }
@@ -1672,14 +1697,26 @@ create_server <- function(initial_data, server_state = NULL) {
         column(width = 12,
           roundsui::roundsui_card(
             title = "Individual Learning Plan",
-            uiOutput("prev_ccc_ilp_display"),
-            uiOutput("coach_ilp_display"),
-            tags$br(),
-            uiOutput("second_comments_display"),
-            tags$br(),
-            textAreaInput("ccc_ilp", "CCC ILP:",
-              value = fld("ccc_ilp"), rows = 4, width = "100%",
-              placeholder = "Enter CCC Individual Learning Plan...")
+            style = "overflow:visible;",   # the card's default (hidden) breaks sticky below
+            div(
+              class = "row g-4",
+              # Left: goals, coach's plan, second reviewer
+              div(class = "col-lg-7",
+                uiOutput("coach_ilp_display"),
+                uiOutput("second_comments_display")
+              ),
+              # Right: CCC ILP; stays in view while the left side scrolls
+              div(class = "col-lg-5",
+                div(
+                  style = "position:sticky; top:16px;",
+                  h5("CCC ILP", style = "margin-top:4px;"),
+                  uiOutput("prev_ccc_ilp_display"),
+                  textAreaInput("ccc_ilp", "CCC ILP:",
+                    value = fld("ccc_ilp"), rows = 12, width = "100%",
+                    placeholder = "Enter CCC Individual Learning Plan...")
+                )
+              )
+            )
           )
         )
       ),
@@ -4489,22 +4526,69 @@ create_server <- function(initial_data, server_state = NULL) {
   })
 
   # ===========================================================================
+  # INTERIM REVIEWS — residents with open follow-up or a recent interim meeting
+  # ===========================================================================
+
+  interim_attention_data <- reactiveVal(NULL)   # rendered rows, for the click lookup
+
+  output$interim_attention_loading <- renderUI({
+    if (full_ready()) return(NULL)
+    div(class = "text-muted fst-italic mb-2", icon("spinner"),
+        " Still loading coach notes; this list may be incomplete.")
+  })
+
+  output$interim_attention_table <- DT::renderDT({
+    tbl <- tryCatch(
+      get_interim_attention(app_data(), days = INTERIM_RECENT_DAYS),
+      error = function(e) { message("[interim_attention_table] error: ", e$message); NULL }
+    )
+    interim_attention_data(tbl)
+    validate(need(!is.null(tbl), "This list couldn't be built. Use the full list below."))
+
+    tbl <- tbl %>%
+      mutate(Details = if_else(nchar(Details) > 200, paste0(substr(Details, 1, 200), "\u2026"), Details))
+
+    DT::datatable(
+      tbl,
+      selection = "single", rownames = FALSE, escape = TRUE, class = "cell-border",
+      options = list(
+        paging = FALSE, dom = "t", autoWidth = FALSE, order = list(),
+        language = list(emptyTable = "No open follow-up or recent interim meetings."),
+        columnDefs = list(
+          list(visible = FALSE, targets = 0),   # record_id
+          list(width = "28%", targets = 3),     # Why listed
+          list(width = "34%", targets = 5),     # Details
+          list(className = "dt-body-left", targets = "_all")
+        )
+      )
+    ) %>%
+      DT::formatStyle("Resident", fontWeight = "700", fontSize = "1.0rem") %>%
+      DT::formatStyle("Why listed", fontWeight = "600") %>%
+      DT::formatStyle("Latest", whiteSpace = "nowrap") %>%
+      DT::formatStyle("PGY", fontWeight = "600", color = "var(--roundsui-accent)")
+  })
+
+  # ===========================================================================
   # INTERIM REVIEWS — row click → new interim entry modal
   # ===========================================================================
 
   interim_edit_rid <- reactiveVal(NULL)
 
+  # Row index -> record_id, from the exact data each table was rendered with
   observeEvent(input$tracker_ccc_review_table_rows_selected, {
-    tryCatch({
-    idx <- input$tracker_ccc_review_table_rows_selected
-    req(length(idx) > 0)
-    message("MODAL[1] row clicked idx=", idx)
+    open_interim_review(ccc_review_tbl_data()$record_id[input$tracker_ccc_review_table_rows_selected])
+  }, ignoreInit = TRUE)
 
-    # Use the cached render data for a reliable record_id lookup
-    tbl_snap <- isolate(ccc_review_tbl_data())
-    req(!is.null(tbl_snap))
-    if (idx > nrow(tbl_snap)) { message("MODAL[1b] idx out of range, nrow=", nrow(tbl_snap)); return() }
-    rid <- as.character(tbl_snap$record_id[idx])
+  observeEvent(input$interim_attention_table_rows_selected, {
+    open_interim_review(interim_attention_data()$record_id[input$interim_attention_table_rows_selected])
+    # Clear the highlight so the same resident can be clicked again
+    DT::selectRows(DT::dataTableProxy("interim_attention_table"), NULL)
+  }, ignoreInit = TRUE)
+
+  open_interim_review <- function(rid) {
+    tryCatch({
+    rid <- as.character(rid)
+    req(length(rid) == 1, !is.na(rid))
     message("MODAL[2] rid=", rid)
     interim_edit_rid(rid)
 
@@ -4835,7 +4919,7 @@ create_server <- function(initial_data, server_state = NULL) {
         type = "error", duration = 8
       )
     }) # end tryCatch
-  })
+  }
 
   # ── JS error logger — pipes browser errors into Posit Connect logs ───────────
   observeEvent(input$js_error_log, {

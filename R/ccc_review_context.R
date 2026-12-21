@@ -2,12 +2,14 @@
 # ccc_review_context.R — what the coach entered, for the CCC
 #
 # The CCC reviews the ILP and milestones after the coach and second reviewer.
-# ccc_coach_review_ui() lays out the coach's review for the period:
-#   1. The three ILP goals (last period | this period, gmed cards), each with
-#      the coach's note on that goal (coach_goal_*; older reviews: the single
-#      coach_mile_goal comment).
+# ccc_coach_review_ui() lays out the coach's review for the period. It fills the
+# left column of the ILP section, beside the CCC ILP box:
+#   1. One card per ILP goal: the resident's goal and plan, then the coach's
+#      note on it (coach_goal_*; older reviews: the single coach_mile_goal
+#      comment, shown once under the cards).
 #   2. The Finalized ILP (coach_ilp_final).
-#   3. The coach's notes from the Evaluation & ILP form and the Touch-base
+#   3. Last period's goals and whether the resident met them (collapsed).
+#   4. The coach's notes from the Evaluation & ILP form and the Touch-base
 #      (including the ILP check-in and its date).
 # =============================================================================
 
@@ -37,6 +39,22 @@ ccc_ilp_row <- function(all_forms, rid, period_name) {
   d[hit, , drop = FALSE][1, , drop = FALSE]
 }
 
+.CCC_GOAL_NAMES  <- c(pcmk    = "Patient Care / Medical Knowledge",
+                      sbppbl  = "Systems-Based / Practice-Based Learning",
+                      profics = "Professionalism / Interpersonal Communication")
+
+# One domain's goal from an ilp row, or NULL when none was set. Uses gmed's own
+# (unexported) field map and labels so the wording matches the coach app.
+.ccc_goal <- function(ilp_row, dom, dd = NULL) {
+  f    <- gmed:::.ilp_domain_fields(dom)
+  code <- .ccc_txt(ilp_row, f$goal)
+  if (!nzchar(code)) return(NULL)
+  list(label = gmed:::.ilp_subcomp_label(dom, code),
+       level = gmed:::.ilp_level_text(dom, code, .ccc_txt(ilp_row, f$level), dd,
+                                      .ccc_txt(ilp_row, f$row)),
+       how   = .ccc_txt(ilp_row, f$how))
+}
+
 ccc_coach_review_ui <- function(coach_row, cur_ilp, prev_ilp, data_dict = NULL) {
   dd <- if (is.data.frame(data_dict)) data_dict else NULL
   has_review <- is.data.frame(coach_row) && nrow(coach_row) > 0
@@ -54,32 +72,58 @@ ccc_coach_review_ui <- function(coach_row, cur_ilp, prev_ilp, data_dict = NULL) 
   old_goal <- if (!have_new) .ccc_txt(coach_row, "coach_mile_goal") else ""
   goals <- if (is.data.frame(cur_ilp) && nrow(cur_ilp) > 0) {
     lapply(names(.CCC_GOAL_FIELDS), function(dom) {
+      g    <- .ccc_goal(cur_ilp, dom, dd)
       note <- .ccc_txt(coach_row, .CCC_GOAL_FIELDS[[dom]])
       div(
-        class = "mb-4",
-        gmed::ilp_compare_row_ui(dom, prev_ilp = prev_ilp, cur_ilp = cur_ilp, data_dict = dd),
+        class = "mb-3",
+        style = "border:1px solid var(--roundsui-border); border-radius:8px; overflow:hidden; background:var(--roundsui-surface);",
+        div(class = "px-3 py-2",
+            style = "background:var(--roundsui-accent-tint, #EAEFFC); font-weight:700;",
+            .CCC_GOAL_NAMES[[dom]]),
+        div(
+          class = "p-3",
+          if (is.null(g)) tags$em(class = "text-muted", "No goal set for this period.")
+          else tagList(
+            div(style = "font-size:1.05rem; font-weight:600;", g$label),
+            div(class = "mb-2", style = "font-size:0.92rem;", tags$strong("Target: "), g$level),
+            block("Resident's plan", g$how))
+        ),
         if (have_new) div(
-          style = paste("margin-top:-1.5rem; padding:10px 14px;",
-                        "border:1px solid var(--roundsui-border); border-top:none;",
-                        "border-left:4px solid var(--roundsui-accent);",
-                        "border-radius:0 0 8px 8px; background:var(--roundsui-surface);"),
-          tags$strong(paste0("Coach note on the ", .CCC_GOAL_TAGS[[dom]], " goal: ")),
-          if (nzchar(note)) div(style = "white-space:pre-wrap;", note)
-          else tags$em(class = "text-muted", "none written"))
+          class = "px-3 py-2",
+          style = "border-top:1px solid var(--roundsui-border); border-left:4px solid var(--roundsui-accent); background:var(--roundsui-surface-2);",
+          div(style = muted, "Coach's plan"),
+          if (nzchar(note)) div(style = "white-space:pre-wrap; font-size:0.95rem;", note)
+          else tags$em(class = "text-muted", "None written."))
       )
     })
   } else {
     div(class = "text-muted fst-italic mb-3", "No ILP goals on file for this period.")
   }
 
-  # ---- 2-3. Finalized ILP, then the coach's other notes ----
+  # ---- Last period's goals and whether they were met (collapsed) ----
+  prev_goals <- Filter(Negate(is.null), lapply(names(.CCC_GOAL_FIELDS), function(dom) {
+    g <- .ccc_goal(prev_ilp, dom, dd)
+    if (is.null(g)) return(NULL)
+    f   <- gmed:::.ilp_domain_fields(dom)
+    ans <- tolower(.ccc_txt(cur_ilp, f$prior))
+    met <- ans %in% c("1", "yes")
+    why <- .ccc_txt(cur_ilp, if (met) f$review_yes else f$review_no)
+    div(class = "mb-3",
+        div(style = muted, .CCC_GOAL_TAGS[[dom]]),
+        div(style = "font-weight:600;", g$label),
+        div(style = "font-size:0.92rem;", tags$strong("Target: "), g$level),
+        div(style = "font-size:0.92rem;", tags$strong("Met? "),
+            if (ans %in% c("", "na")) "Resident has not answered yet" else if (met) "Yes" else "No"),
+        block("Resident's reflection", why))
+  }))
+
+  # ---- Finalized ILP, then the coach's other notes ----
   touch_date <- .ccc_txt(coach_row, "coach_touch_date")
   eval_notes <- list(
     block("Assessments", .ccc_txt(coach_row, "coach_evaluations")),
     block("Plus / delta reflections", .ccc_txt(coach_row, "coach_p_d_comments")),
     block("Learning topics & styles", .ccc_txt(coach_row, "coach_ls_and_topic")),
-    block("Boards & ITE", .ccc_txt(coach_row, "coach_step_board")),
-    block("Comments on goals (earlier review format)", old_goal)
+    block("Boards & ITE", .ccc_txt(coach_row, "coach_step_board"))
   )
   touch_notes <- list(
     block(paste0("ILP check-in", if (nzchar(touch_date)) paste0(" (", touch_date, ")")),
@@ -93,8 +137,12 @@ ccc_coach_review_ui <- function(coach_row, cur_ilp, prev_ilp, data_dict = NULL) 
   ilp_final <- .ccc_txt(coach_row, "coach_ilp_final")
 
   tagList(
-    h5("Coach Review: ILP Goals", style = "margin-top:4px;"),
+    h5("ILP Goals and Coach's Plan", style = "margin-top:4px;"),
     goals,
+    if (nzchar(old_goal))
+      div(class = "mb-3 p-3",
+          style = "border:1px solid var(--roundsui-border); border-left:4px solid var(--roundsui-accent); border-radius:6px;",
+          block("Coach's plan for the goals", old_goal)),
     if (!has_review)
       div(class = "text-muted fst-italic mb-2", icon("info-circle"), " No coach review saved for this period yet.")
     else tagList(
@@ -102,7 +150,14 @@ ccc_coach_review_ui <- function(coach_row, cur_ilp, prev_ilp, data_dict = NULL) 
           style = "background:var(--roundsui-surface-2); border-left:4px solid var(--roundsui-accent); border-radius:6px;",
           div(style = muted, "Coach's Finalized ILP"),
           if (nzchar(ilp_final)) div(style = "white-space:pre-wrap; font-size:0.95rem; margin-top:4px;", ilp_final)
-          else tags$em(class = "text-muted", "Not written yet.")),
+          else tags$em(class = "text-muted", "Not written yet."))
+    ),
+    if (length(prev_goals)) tags$details(
+      class = "mb-3",
+      tags$summary(style = "cursor:pointer; font-weight:600; margin-bottom:6px;",
+                   "Last period's goals"),
+      prev_goals),
+    if (has_review) tagList(
       tags$details(
         open = NA,
         tags$summary(style = "cursor:pointer; font-weight:600; margin-bottom:6px;",
